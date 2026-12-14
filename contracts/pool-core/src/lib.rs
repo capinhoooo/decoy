@@ -172,3 +172,45 @@ pub fn deposit(
     Ok(minted)
 }
 
+pub fn swap(
+    env: &Env,
+    trader: Address,
+    a_for_b: bool,
+    amount_in: i128,
+    min_out: i128,
+) -> Result<i128, PoolError> {
+    trader.require_auth();
+    if amount_in <= 0 {
+        return Err(PoolError::ZeroAmount);
+    }
+    if amount_in >= MAX_AMOUNT {
+        return Err(PoolError::TooLarge);
+    }
+    let (ra, rb, s) = state(env);
+    let (r_in, r_out) = if a_for_b { (ra, rb) } else { (rb, ra) };
+    // 0.3% fee, constant product, rounds down in the pool's favour.
+    let in_fee = amount_in * 997;
+    let num = in_fee.checked_mul(r_out).ok_or(PoolError::TooLarge)?;
+    let den = r_in
+        .checked_mul(1000)
+        .and_then(|x| x.checked_add(in_fee))
+        .ok_or(PoolError::TooLarge)?;
+    let out = num / den;
+    if out <= 0 || out < min_out {
+        return Err(PoolError::Slippage);
+    }
+    let next = if a_for_b {
+        (ra + amount_in, rb - out, s)
+    } else {
+        (ra - out, rb + amount_in, s)
+    };
+    let next = within_cap(next)?;
+    let (ta, tb) = tokens(env);
+    let (t_in, t_out) = if a_for_b { (ta, tb) } else { (tb, ta) };
+    let me = env.current_contract_address();
+    token::Client::new(env, &t_in).transfer(&trader, &me, &amount_in);
+    token::Client::new(env, &t_out).transfer(&me, &trader, &out);
+    put_state(env, next);
+    Ok(out)
+}
+
