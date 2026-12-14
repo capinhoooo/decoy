@@ -56,3 +56,59 @@ const DAY_LEDGERS: u32 = 17_280;
 const SHARES_TTL_THRESHOLD: u32 = DAY_LEDGERS;
 const SHARES_TTL_EXTEND: u32 = 7 * DAY_LEDGERS;
 
+pub fn init(env: &Env, token_a: Address, token_b: Address) {
+    let s = env.storage().instance();
+    s.set(&DataKey::TokenA, &token_a);
+    s.set(&DataKey::TokenB, &token_b);
+    put_state(env, (0, 0, 0));
+}
+
+pub fn state(env: &Env) -> Snap {
+    let s = env.storage().instance();
+    (
+        s.get(&DataKey::ReserveA).unwrap_or(0),
+        s.get(&DataKey::ReserveB).unwrap_or(0),
+        s.get(&DataKey::TotalShares).unwrap_or(0),
+    )
+}
+
+pub fn tokens(env: &Env) -> (Address, Address) {
+    let s = env.storage().instance();
+    (
+        s.get(&DataKey::TokenA).expect("init"),
+        s.get(&DataKey::TokenB).expect("init"),
+    )
+}
+
+fn put_state(env: &Env, st: Snap) {
+    let s = env.storage().instance();
+    s.set(&DataKey::ReserveA, &st.0);
+    s.set(&DataKey::ReserveB, &st.1);
+    s.set(&DataKey::TotalShares, &st.2);
+}
+
+pub fn shares_of(env: &Env, who: &Address) -> i128 {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Shares(who.clone()))
+        .unwrap_or(0)
+}
+
+fn set_shares(env: &Env, who: &Address, v: i128) {
+    let key = DataKey::Shares(who.clone());
+    let p = env.storage().persistent();
+    if v == 0 {
+        p.remove(&key);
+    } else {
+        p.set(&key, &v);
+        p.extend_ttl(&key, SHARES_TTL_THRESHOLD, SHARES_TTL_EXTEND);
+    }
+}
+
+fn within_cap(st: Snap) -> Result<Snap, PoolError> {
+    if st.0 >= MAX_AMOUNT || st.1 >= MAX_AMOUNT || st.2 >= MAX_AMOUNT {
+        return Err(PoolError::TooLarge);
+    }
+    Ok(st)
+}
+
