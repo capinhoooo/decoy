@@ -112,3 +112,63 @@ fn within_cap(st: Snap) -> Result<Snap, PoolError> {
     Ok(st)
 }
 
+fn isqrt(n: i128) -> i128 {
+    if n < 2 {
+        return n;
+    }
+    let mut x = n;
+    let mut y = (x + 1) / 2;
+    while y < x {
+        x = y;
+        y = (x + n / x) / 2;
+    }
+    x
+}
+
+/// Mints shares for `a` and `b`; refuses if fewer than `min_shares` would be minted.
+pub fn deposit(
+    env: &Env,
+    to: Address,
+    a: i128,
+    b: i128,
+    min_shares: i128,
+) -> Result<i128, PoolError> {
+    to.require_auth();
+    if a <= 0 || b <= 0 {
+        return Err(PoolError::ZeroAmount);
+    }
+    if a >= MAX_AMOUNT || b >= MAX_AMOUNT {
+        return Err(PoolError::TooLarge);
+    }
+    let (ra, rb, s) = state(env);
+    // Shares backed by nothing: minting here would gift the deposit to old holders.
+    if s > 0 && (ra == 0 || rb == 0) {
+        return Err(PoolError::Insufficient);
+    }
+    // Rounds down, so growth per share never falls on deposit.
+    let (supply, minted) = if s == 0 {
+        let root = isqrt(a * b);
+        if root <= MIN_LIQUIDITY {
+            return Err(PoolError::ZeroAmount);
+        }
+        (root, root - MIN_LIQUIDITY)
+    } else {
+        let m = core::cmp::min(a * s / ra, b * s / rb);
+        (m, m)
+    };
+    if minted <= 0 {
+        return Err(PoolError::ZeroAmount);
+    }
+    if minted < min_shares {
+        return Err(PoolError::Slippage);
+    }
+    let next = within_cap((ra + a, rb + b, s + supply))?;
+    let (ta, tb) = tokens(env);
+    let me = env.current_contract_address();
+    token::Client::new(env, &ta).transfer(&to, &me, &a);
+    token::Client::new(env, &tb).transfer(&to, &me, &b);
+    put_state(env, next);
+    set_shares(env, &to, shares_of(env, &to) + minted);
+    Ok(minted)
+}
+
