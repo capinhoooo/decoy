@@ -214,3 +214,77 @@ pub fn swap(
     Ok(out)
 }
 
+pub fn withdraw(
+    env: &Env,
+    to: Address,
+    shares: i128,
+    mode: WithdrawMode,
+) -> Result<(i128, i128), PoolError> {
+    to.require_auth();
+    if shares <= 0 {
+        return Err(PoolError::ZeroAmount);
+    }
+    let held = shares_of(env, &to);
+    if held < shares {
+        return Err(PoolError::Insufficient);
+    }
+    let (ra, rb, s) = state(env);
+    let (oa, ob) = match mode {
+        WithdrawMode::Floor => (shares * ra / s, shares * rb / s),
+        WithdrawMode::BurnFirst => {
+            let after = s - shares;
+            if after == 0 {
+                (ra, rb)
+            } else {
+                (shares * ra / after, shares * rb / after)
+            }
+        }
+    };
+    // Caps the planted bug at the pool's balance: it drains, it cannot mint.
+    let (oa, ob) = (oa.min(ra), ob.min(rb));
+    let (ta, tb) = tokens(env);
+    let me = env.current_contract_address();
+    if oa > 0 {
+        token::Client::new(env, &ta).transfer(&me, &to, &oa);
+    }
+    if ob > 0 {
+        token::Client::new(env, &tb).transfer(&me, &to, &ob);
+    }
+    put_state(env, (ra - oa, rb - ob, s - shares));
+    set_shares(env, &to, held - shares);
+    Ok((oa, ob))
+}
+
+fn u(env: &Env, x: i128) -> U256 {
+    // Reserves and shares are never negative.
+    U256::from_u128(env, x as u128)
+}
+
+/// Value per share as a fraction `num / den` that must never fall.
+/// This is the generic interface tripwire reads (`decoy_health`). Any pool or
+/// vault can implement it; both parts must stay below 2^128 so the cross
+/// products in `fell` fit in 256 bits.
+pub type Health = (U256, U256);
+
+/// Constant product: `sqrt(ra*rb)/S`, squared to avoid the sqrt: `(ra*rb, S^2)`.
+/// Caps keep each value below 2^63, so both parts stay below 2^126.
+pub fn health(env: &Env, st: Snap) -> Health {
+    (
+        u(env, st.0).mul(&u(env, st.1)),
+        u(env, st.2).mul(&u(env, st.2)),
+    )
+}
+
+/// Strict check: `now` is below `ck`. An empty pool or empty checkpoint never breaches.
+pub fn fell(now: &Health, ck: &Health) -> bool {
+    let zero = U256::from_u32(now.1.env(), 0);
+    if now.1 == zero || ck.1 == zero {
+        return false;
+    }
+    now.0.mul(&ck.1) < ck.0.mul(&now.1)
+}
+
+/// `fell` on raw pool states.
+pub fn breached(env: &Env, now: Snap, ck: Snap) -> bool {
+    fell(&health(env, now), &health(env, ck))
+}
