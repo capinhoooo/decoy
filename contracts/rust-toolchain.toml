@@ -1,0 +1,5 @@
+# The rustc version is embedded in the wasm, so it is pinned for reproducible hashes.
+[toolchain]
+channel = "1.93.1"
+targets = ["wasm32v1-none"]
+components = ["rustfmt", "clippy"]
