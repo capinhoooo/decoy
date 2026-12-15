@@ -1,0 +1,55 @@
+generator client {
+  provider = "prisma-client"
+  output   = "./generated"
+  runtime  = "bun"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Testnet contract events, cached for the UI. The chain stays the source of truth.
+model ChainEvent {
+  /// RPC event id (TOID based, sorts by ledger, tx, event index)
+  id       String
+  /// Tripwire deployment the event was indexed for, so a redeploy does not mix timelines
+  tripwire String
+  contract String
+  /// Snake case prefix topic, e.g. fleet_frozen
+  kind     String
+  data     Json
+  ledger   Int
+  txHash   String
+  ts       DateTime
+
+  /// Per deployment: two tripwires that share a contract each keep its events.
+  @@id([tripwire, id])
+  @@index([kind, ledger])
+  @@index([tripwire, kind, id])
+}
+
+/// Worker resume points and bookkeeping, one row per key.
+model Cursor {
+  id        String   @id
+  value     String
+  ledger    Int
+  updatedAt DateTime @updatedAt
+}
+
+/// Monitor alerts (see MONITORING.md). The id is derived from the cause, so the
+/// same event or state never alerts twice, across restarts and indexer rewinds.
+model Alert {
+  id        String   @id
+  tripwire  String
+  /// MONITORING.md monitor id, e.g. Tamper.1.M.1
+  monitorId String
+  /// info | high | critical
+  severity  String
+  /// RPC event id for event rules; null for state rules (tag hash, TTL)
+  eventId   String?
+  ledger    Int
+  data      Json
+  createdAt DateTime @default(now())
+
+  @@index([tripwire, ledger, id])
+}
