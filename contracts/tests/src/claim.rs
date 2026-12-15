@@ -329,3 +329,68 @@ fn rejects_copier_reusing_the_hunters_deployed_exploit_in_the_same_ledger() {
     assert_eq!(fx.bal(&fx.bt, &hunter), BOUNTY);
 }
 
+#[test]
+fn rejects_bounty_for_resetting_an_unseeded_decoy() {
+    // Fresh fleet, decoy never seeded: the old attack deposited (1,3), exited and
+    // re-deposited (1,1) to fake a fall in value per share. Locked liquidity stops it.
+    let fx = setup(2, Live::V2);
+    let fresh = fx
+        .twc()
+        .rotate_decoy(&fx.amm_args(), &BytesN::from_array(&fx.env, &[5u8; 32]));
+    let thief = Address::generate(&fx.env);
+    fx.mint(&fx.ta, &thief, 10);
+    fx.mint(&fx.tb, &thief, 10);
+    let p = pool::Client::new(&fx.env, &fresh);
+    assert_eq!(
+        p.try_deposit(&thief, &1, &3, &0),
+        Err(Ok(pool::PoolError::ZeroAmount)),
+        "below locked minimum"
+    );
+    // A real first deposit locks MIN_LIQUIDITY shares that nobody can withdraw.
+    fx.mint(&fx.ta, &thief, 1_000_000);
+    fx.mint(&fx.tb, &thief, 1_000_000);
+    let minted = p.deposit(&thief, &1_000_000, &1_000_000, &0);
+    p.withdraw(&thief, &minted);
+    let (_, _, s) = p.state();
+    assert_eq!(s, 1_000, "supply never returns to zero");
+    // Re-depositing at another ratio now mints proportionally: value per share cannot fall.
+    let before = p.decoy_health();
+    fx.mint(&fx.ta, &thief, 1);
+    fx.mint(&fx.tb, &thief, 1);
+    p.deposit(&thief, &1, &1, &0);
+    let after = p.decoy_health();
+    assert!(
+        after.0.mul(&before.1) >= before.0.mul(&after.1),
+        "health did not fall"
+    );
+}
+
+#[test]
+fn rejects_deposit_below_min_shares() {
+    let fx = setup(2, Live::V2);
+    let lp = Address::generate(&fx.env);
+    fx.mint(&fx.ta, &lp, DECOY_A);
+    fx.mint(&fx.tb, &lp, DECOY_B);
+    assert_eq!(
+        fx.pool(1).try_deposit(&lp, &DECOY_A, &DECOY_B, &i128::MAX),
+        Err(Ok(pool::PoolError::Slippage))
+    );
+}
+
+#[test]
+fn rejects_exploit_that_is_not_a_wasm_contract() {
+    let fx = setup(2, Live::V1);
+    let hunter = Address::generate(&fx.env);
+    // A stellar asset contract has no wasm hash to bind a commit to.
+    let sac = fx.ta.clone();
+    let salt = BytesN::from_array(&fx.env, &[3u8; 32]);
+    let c = fx.twc().commitment_of(&hunter, &sac, &salt);
+    fx.twc()
+        .commit(&hunter, &c, &BytesN::from_array(&fx.env, &[0u8; 32]));
+    fx.advance(1, 5);
+    fx.auth_claim(&hunter, &sac, &salt);
+    assert_eq!(
+        fx.twc().try_claim(&hunter, &sac, &salt),
+        trip_err(tripwire::TripError::NotWasmExploit)
+    );
+}
