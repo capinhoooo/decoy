@@ -82,3 +82,39 @@ impl Pool {
     }
 }
 
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(96))]
+
+    /// The patched build never breaches, whatever honest users do. So the bounty
+    /// cannot be paid for anything but a real bug.
+    #[test]
+    fn patched_v2_never_breaches_under_any_op_sequence(ops in arb::<std::vec::Vec<Op>>()) {
+        let p = Pool::new(POOL_V2);
+        for op in ops.iter().take(24) {
+            let before = p.c().state();
+            p.apply(op);
+            prop_assert!(!pool_core::breached(&p.env, p.c().state(), before), "op {:?}", op);
+        }
+    }
+
+    /// The live build breaches on any partial withdrawal: the planted bug is real.
+    #[test]
+    fn live_v1_breaches_on_every_partial_withdrawal(pct in 1u8..99) {
+        let p = Pool::new(POOL_V1);
+        let before = p.c().state();
+        p.c().withdraw(&p.lp, &(p.c().shares(&p.lp) * pct as i128 / 100));
+        prop_assert!(pool_core::breached(&p.env, p.c().state(), before));
+    }
+
+    /// The frozen build never breaches either: LPs exiting a frozen fleet are safe.
+    #[test]
+    fn frozen_build_never_breaches(ops in arb::<std::vec::Vec<Op>>()) {
+        let p = Pool::frozen();
+        prop_assert_eq!(p.c().version(), 99);
+        for op in ops.iter().take(24) {
+            let before = p.c().state();
+            p.apply(op);
+            prop_assert!(!pool_core::breached(&p.env, p.c().state(), before), "op {:?}", op);
+        }
+    }
+}
