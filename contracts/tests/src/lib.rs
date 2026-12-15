@@ -64,3 +64,32 @@ pub fn wasm_of(exploit: &Address) -> BytesN<32> {
     }
 }
 
+pub fn trip_err<T>(e: tripwire::TripError) -> TryRes<T> {
+    Err(Ok(soroban_sdk::Error::from_contract_error(e as u32)))
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Live {
+    V1,
+    V2,
+}
+
+pub struct Hashes {
+    pub v1: BytesN<32>,
+    pub v2: BytesN<32>,
+    pub frozen: BytesN<32>,
+}
+
+pub struct Fx {
+    pub env: Env,
+    pub admin: Address,
+    pub tw: Address,
+    pub reg: Address,
+    pub ta: Address,
+    pub tb: Address,
+    pub bt: Address,
+    pub h: Hashes,
+    pub fleet: std::vec::Vec<Address>,
+    pub lp: Address,
+}
+
