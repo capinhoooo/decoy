@@ -58,3 +58,54 @@ fn rejects_apply_before_timelock() {
     );
 }
 
+#[test]
+fn rejects_unpublished_hash() {
+    let fx = frozen_fleet();
+    fx.twc()
+        .propose_patch(&fx.h.v2, &String::from_str(&fx.env, "0.2.0"));
+    fx.advance(1, DELAY);
+    assert_eq!(
+        fx.twc().try_apply_patch(),
+        trip_err(tripwire::TripError::UnpublishedWasm)
+    );
+    assert_eq!(fx.twc().tag_hash(), Some(fx.h.frozen.clone()));
+}
+
+#[test]
+fn rejects_hash_published_under_another_version() {
+    let fx = frozen_fleet();
+    let name = String::from_str(&fx.env, REG_NAME);
+    fx.regc()
+        .publish(&name, &String::from_str(&fx.env, "0.2.0"), &fx.h.v2);
+    // Proposing v1 under the v2 version string must not pass the gate.
+    fx.twc()
+        .propose_patch(&fx.h.v1, &String::from_str(&fx.env, "0.2.0"));
+    fx.advance(1, DELAY);
+    assert_eq!(
+        fx.twc().try_apply_patch(),
+        trip_err(tripwire::TripError::UnpublishedWasm)
+    );
+    // And the right hash under an unpublished version fails too.
+    fx.twc()
+        .propose_patch(&fx.h.v2, &String::from_str(&fx.env, "0.3.0"));
+    fx.advance(1, DELAY);
+    assert_eq!(
+        fx.twc().try_apply_patch(),
+        trip_err(tripwire::TripError::UnpublishedWasm)
+    );
+}
+
+#[test]
+fn rejects_non_admin_proposal_and_apply_without_pending() {
+    let fx = frozen_fleet();
+    assert_eq!(
+        fx.twc().try_apply_patch(),
+        trip_err(tripwire::TripError::NoPending)
+    );
+    fx.env.set_auths(&[]);
+    assert!(fx
+        .twc()
+        .try_propose_patch(&fx.h.v2, &String::from_str(&fx.env, "0.2.0"))
+        .is_err());
+}
+
