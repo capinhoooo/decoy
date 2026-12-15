@@ -113,3 +113,72 @@ fn rejects_fleet_beyond_cap_and_non_admin_deploys() {
     );
 }
 
+#[test]
+fn poke_raises_checkpoint_but_never_lowers_it() {
+    let fx = setup(2, Live::V1);
+    let ck0 = fx.twc().checkpoint(&fx.fleet[1]);
+    // Fees grow value per share: poke records the higher state.
+    let trader = Address::generate(&fx.env);
+    fx.mint(&fx.ta, &trader, 100_0000000);
+    fx.pool(1).swap(&trader, &true, &100_0000000, &0);
+    fx.twc().poke(&fx.fleet[1]);
+    let ck1 = fx.twc().checkpoint(&fx.fleet[1]);
+    assert_ne!(ck1, ck0);
+
+    let thief = fx.funded_exploit();
+    fx.mint(&fx.ta, &thief, 2 * DECOY_A * PROD_MULT);
+    fx.mint(&fx.tb, &thief, 2 * DECOY_B * PROD_MULT);
+    exploit::Client::new(&fx.env, &thief).run(&fx.fleet[1]);
+    fx.twc().poke(&fx.fleet[1]);
+    assert_eq!(
+        fx.twc().checkpoint(&fx.fleet[1]),
+        ck1,
+        "a breach cannot be laundered by poke"
+    );
+    assert!(fx.twc().is_breached(&fx.fleet[1]));
+}
+
+#[test]
+fn rejects_trip_breach_on_healthy_pool_and_when_already_frozen() {
+    let fx = setup(2, Live::V1);
+    assert_eq!(
+        fx.twc().try_trip_breach(&fx.fleet[1]),
+        trip_err(tripwire::TripError::NoBreach)
+    );
+    let hunter = Address::generate(&fx.env);
+    let ex = fx.funded_exploit();
+    assert_eq!(fx.try_commit_and_claim(&hunter, &ex), Ok(Ok(())));
+    assert_eq!(
+        fx.twc().try_trip_breach(&fx.fleet[1]),
+        trip_err(tripwire::TripError::NotArmed)
+    );
+}
+
+#[test]
+fn rejects_invalid_constructor_config() {
+    let env = Env::default();
+    let h = env.deployer().upload_contract_wasm(POOL_V1);
+    let a = Address::generate(&env);
+    let tag = String::from_str(&env, "decoy-pool");
+    let bad = |bounty: i128, frozen: BytesN<32>| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            env.register(
+                tripwire::WASM,
+                (
+                    a.clone(),
+                    tag.clone(),
+                    h.clone(),
+                    frozen,
+                    a.clone(),
+                    bounty,
+                    0u64,
+                    a.clone(),
+                    tag.clone(),
+                ),
+            )
+        }))
+        .is_err()
+    };
+    assert!(bad(0, BytesN::from_array(&env, &[1u8; 32])), "zero bounty");
+    assert!(bad(BOUNTY, h.clone()), "frozen hash equal to live hash");
+}
