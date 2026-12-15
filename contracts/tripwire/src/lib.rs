@@ -93,3 +93,107 @@ pub struct Pending {
     pub eta: u64,
 }
 
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum TripError {
+    NotArmed = 1,
+    NotIdentical = 2,
+    ProductionAlreadyBreached = 3,
+    NotBreached = 4,
+    GreedyExploit = 5,
+    NotInFleet = 6,
+    NoBreach = 7,
+    TooEarly = 8,
+    UnpublishedWasm = 9,
+    BountyUnfunded = 10,
+    NoPending = 11,
+    FleetFull = 12,
+    NoCommit = 13,
+    CommitTooFresh = 14,
+    InvalidConfig = 15,
+    EmptyFleet = 17,
+    NotFirstCommit = 18,
+    NotWasmExploit = 19,
+    // OpenZeppelin role-transfer codes.
+    NoPendingTransfer = 2200,
+    InvalidLiveUntilLedger = 2201,
+    TransferExpired = 2203,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FleetDeployed {
+    pub pools: Vec<Address>,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DecoyRotated {
+    pub old: Address,
+    pub new: Address,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Committed {
+    #[topic]
+    pub commitment: BytesN<32>,
+    pub ledger: u32,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Claimed {
+    #[topic]
+    pub hunter: Address,
+    pub exploit: Address,
+    pub decoy: Address,
+    pub bounty: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FleetFrozen {
+    pub reason: Reason,
+    pub frozen_hash: BytesN<32>,
+    pub ledger: u32,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PatchProposed {
+    pub hash: BytesN<32>,
+    pub version: String,
+    pub eta: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PatchCancelled {
+    pub hash: BytesN<32>,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PatchApplied {
+    pub hash: BytesN<32>,
+    pub version: String,
+}
+
+/// OpenZeppelin Ownable event, same name and fields.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OwnershipTransfer {
+    pub old_owner: Address,
+    pub new_owner: Address,
+    pub live_until_ledger: u32,
+}
+
+/// OpenZeppelin Ownable event, same name and fields.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OwnershipTransferCompleted {
+    pub new_owner: Address,
+}
+
