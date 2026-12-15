@@ -52,3 +52,100 @@ export function webhookUrlProblem(v: string): string | null {
 // proxy-addr's named ranges, accepted by Fastify's trustProxy list.
 const PROXY_NAMES = new Set(['loopback', 'linklocal', 'uniquelocal']);
 
+export function isProxyEntry(v: string): boolean {
+  if (PROXY_NAMES.has(v)) return true;
+  const [ip, prefix, extra] = v.split('/');
+  if (!ip || extra !== undefined) return false;
+  const family = isIP(ip);
+  if (family === 0) return false;
+  if (prefix === undefined) return true;
+  if (!/^[0-9]{1,3}$/.test(prefix)) return false;
+  return Number(prefix) <= (family === 4 ? 32 : 128);
+}
+
+const schema = z
+  .object({
+    NODE_ENV: opt(z.enum(['development', 'production', 'test']).default('development')),
+    APP_PORT: int(3700, 1, 65535),
+    // Loopback by default; the container sets 0.0.0.0.
+    HOST: opt(z.string().default('127.0.0.1')),
+    LOG_LEVEL: opt(
+      z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+    ),
+    DATABASE_URL: z
+      .string({ error: 'DATABASE_URL is required' })
+      .regex(/^postgres(ql)?:\/\//, 'DATABASE_URL must be a postgresql:// URL'),
+    CORS_ORIGINS: opt(z.string().default('http://localhost:3200')).transform((v, ctx) => {
+      const list = v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (const o of list) {
+        const r = origin.safeParse(o);
+        if (!r.success) ctx.addIssue({ code: 'custom', message: `invalid origin "${o}"` });
+      }
+      return list;
+    }),
+    // Proxy IPs/CIDRs whose X-Forwarded-For is believed. Never "true": that lets any
+    // client pick its own rate-limit key.
+    TRUST_PROXY: opt(z.string().default('')).transform((v, ctx) => {
+      const list = v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      for (const e of list) {
+        if (!isProxyEntry(e)) {
+          ctx.addIssue({ code: 'custom', message: `"${e}" is not an IP, CIDR or loopback/linklocal/uniquelocal` });
+        }
+      }
+      return list;
+    }),
+    RATE_LIMIT_MAX: int(120, 1, 100_000),
+    RPC_URL: opt(z.url().default('https://soroban-testnet.stellar.org')),
+    NETWORK_PASSPHRASE: opt(z.string().min(1).default(Networks.TESTNET)),
+    TRIPWIRE_ID: opt(
+      z
+        .string()
+        .refine((v) => StrKey.isValidContract(v), 'TRIPWIRE_ID must be a C... contract id')
+        .optional(),
+    ),
+    PROOFS_PATH: opt(z.string().default(DEFAULT_PROOFS)),
+    KEEPER_ENABLED: bool(true),
+    KEEPER_SECRET: opt(
+      z
+        .string()
+        .refine((v) => StrKey.isValidEd25519SecretSeed(v), 'KEEPER_SECRET must be an S... seed')
+        .optional(),
+    ),
+    // Below this the keeper tops itself up from friendbot (testnet) before sending.
+    KEEPER_MIN_XLM: int(1_000, 0, 1_000_000),
+    POKE_INTERVAL_SEC: int(300, 10, 86_400),
+    EVENTS_INTERVAL_SEC: int(10, 2, 3_600),
+    KEEPALIVE_INTERVAL_SEC: int(21_600, 60, 2_592_000),
+    CACHE_TTL_MS: int(5_000, 0, 600_000),
+    // How long an expired read may still be served while it refreshes in the background.
+    CACHE_STALE_MS: int(60_000, 0, 600_000),
+    ALERT_WEBHOOK_URL: opt(
+      z
+        .string()
+        .superRefine((v, ctx) => {
+          const p = webhookUrlProblem(v);
+          if (p) ctx.addIssue({ code: 'custom', message: `ALERT_WEBHOOK_URL ${p}` });
+        })
+        .optional(),
+    ),
+    ALERT_WEBHOOK_SECRET: opt(z.string().min(16, 'ALERT_WEBHOOK_SECRET must be at least 16 characters').optional()),
+    // Webhooks go out only for events this recent, so a first sync does not page on history.
+    ALERT_WEBHOOK_MAX_AGE_SEC: int(3_600, 0, 31_536_000),
+  })
+  .superRefine((c, ctx) => {
+    if (c.ALERT_WEBHOOK_SECRET && !c.ALERT_WEBHOOK_URL) {
+      ctx.addIssue({ code: 'custom', path: ['ALERT_WEBHOOK_SECRET'], message: 'set without ALERT_WEBHOOK_URL' });
+    }
+    const u = new URL(c.RPC_URL);
+    const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+    if (u.protocol !== 'https:' && !local) {
+      ctx.addIssue({ code: 'custom', path: ['RPC_URL'], message: 'RPC_URL must use https' });
+    }
+  });
+
