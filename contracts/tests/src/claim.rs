@@ -124,3 +124,78 @@ fn rejects_recommit_that_would_reset_age() {
     assert_eq!(fx.twc().committed_at(&c), first);
 }
 
+#[test]
+fn rejects_claim_without_hunter_signature() {
+    let fx = setup(2, Live::V1);
+    let hunter = Address::generate(&fx.env);
+    let ex = fx.funded_exploit();
+    let salt = BytesN::from_array(&fx.env, &[42u8; 32]);
+    fx.commit_for(&hunter, &ex, &salt);
+    fx.advance(1, 5);
+    fx.env.set_auths(&[]);
+    assert!(fx.twc().try_claim(&hunter, &ex, &salt).is_err());
+    assert_eq!(fx.twc().status(), tripwire::Status::Armed);
+}
+
+#[test]
+fn rejects_greedy_exploit_and_rolls_back_its_gains() {
+    let fx = setup(3, Live::V1);
+    let hunter = Address::generate(&fx.env);
+    let ex = fx.env.register(greedy::WASM, (fx.fleet[1].clone(),));
+    fx.mint(&fx.ta, &ex, DECOY_A * PROD_MULT);
+    fx.mint(&fx.tb, &ex, DECOY_B * PROD_MULT);
+    let before = fx.states();
+    assert_eq!(
+        fx.try_commit_and_claim(&hunter, &ex),
+        trip_err(tripwire::TripError::GreedyExploit)
+    );
+    assert_eq!(fx.states(), before, "both drains rolled back");
+    assert_eq!(fx.bal(&fx.ta, &ex), DECOY_A * PROD_MULT);
+    assert_eq!(fx.twc().status(), tripwire::Status::Armed);
+}
+
+#[test]
+fn rejects_exploit_that_does_not_breach() {
+    let fx = setup(3, Live::V1);
+    let hunter = Address::generate(&fx.env);
+    let noop = fx.fixture(3, 0, 0, None);
+    assert_eq!(
+        fx.try_commit_and_claim(&hunter, &noop),
+        trip_err(tripwire::TripError::NotBreached)
+    );
+    // An honest swap moves the price but grows value per share (fee): still no breach.
+    let swapper = fx.fixture(4, 10_0000000, 0, None);
+    fx.mint(&fx.ta, &swapper, 10_0000000);
+    assert_eq!(
+        fx.try_commit_and_claim(&hunter, &swapper),
+        trip_err(tripwire::TripError::NotBreached)
+    );
+}
+
+#[test]
+fn rejects_same_exploit_once_fleet_runs_patched_v2() {
+    let fx = setup(3, Live::V2);
+    let hunter = Address::generate(&fx.env);
+    let ex = fx.funded_exploit();
+    let before = fx.states();
+    assert_eq!(
+        fx.try_commit_and_claim(&hunter, &ex),
+        trip_err(tripwire::TripError::NotBreached)
+    );
+    assert_eq!(fx.states(), before);
+    assert_eq!(
+        fx.bal(&fx.ta, &ex),
+        DECOY_A,
+        "deposit returned, rolled back anyway"
+    );
+}
+
+#[test]
+fn rejects_exploit_that_reenters_tripwire() {
+    let fx = setup(3, Live::V1);
+    let hunter = Address::generate(&fx.env);
+    let ex = fx.fixture(2, 0, 0, Some(fx.tw.clone()));
+    assert!(fx.try_commit_and_claim(&hunter, &ex).is_err());
+    assert_eq!(fx.twc().status(), tripwire::Status::Armed);
+}
+
