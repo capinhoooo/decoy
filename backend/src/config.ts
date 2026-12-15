@@ -178,3 +178,47 @@ export interface Config {
   alertWebhookMaxAgeSec: number;
 }
 
+export class ConfigError extends Error {
+  constructor(readonly issues: string[]) {
+    super(`invalid configuration:\n  ${issues.join('\n  ')}`);
+    this.name = 'ConfigError';
+  }
+}
+
+/** Parses the environment once at startup; throws ConfigError listing every problem. */
+export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
+  const r = schema.safeParse(env);
+  if (!r.success) {
+    throw new ConfigError(
+      r.error.issues.map((i) => `${i.path.join('.') || '(env)'}: ${i.message}`),
+    );
+  }
+  const c = r.data;
+  return {
+    nodeEnv: c.NODE_ENV,
+    port: c.APP_PORT,
+    host: c.HOST,
+    logLevel: c.LOG_LEVEL,
+    databaseUrl: c.DATABASE_URL,
+    corsOrigins: c.CORS_ORIGINS,
+    trustProxy: c.TRUST_PROXY,
+    rateLimitMax: c.RATE_LIMIT_MAX,
+    rpcUrl: c.RPC_URL,
+    rpcAllowHttp: new URL(c.RPC_URL).protocol === 'http:',
+    networkPassphrase: c.NETWORK_PASSPHRASE,
+    isTestnet: c.NETWORK_PASSPHRASE === Networks.TESTNET,
+    tripwireId: c.TRIPWIRE_ID,
+    proofsPath: resolve(c.PROOFS_PATH),
+    keeperEnabled: c.KEEPER_ENABLED,
+    keeperSecret: c.KEEPER_SECRET,
+    keeperMinStroops: BigInt(c.KEEPER_MIN_XLM) * 10_000_000n,
+    pokeIntervalSec: c.POKE_INTERVAL_SEC,
+    eventsIntervalSec: c.EVENTS_INTERVAL_SEC,
+    keepaliveIntervalSec: c.KEEPALIVE_INTERVAL_SEC,
+    cacheTtlMs: c.CACHE_TTL_MS,
+    cacheStaleMs: c.CACHE_STALE_MS,
+    alertWebhookUrl: c.ALERT_WEBHOOK_URL,
+    alertWebhookSecret: c.ALERT_WEBHOOK_SECRET,
+    alertWebhookMaxAgeSec: c.ALERT_WEBHOOK_MAX_AGE_SEC,
+  };
+}
