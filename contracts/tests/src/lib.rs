@@ -195,3 +195,76 @@ impl Fx {
     }
 }
 
+pub fn setup(n: u32, live: Live) -> Fx {
+    let env = Env::default();
+    // Network TTL settings as on testnet and mainnet today.
+    env.ledger().set_min_persistent_entry_ttl(120_960);
+    env.ledger().set_min_temp_entry_ttl(720);
+    env.ledger().set_max_entry_ttl(3_110_400);
+    env.mock_all_auths();
+    let h = Hashes {
+        v1: env.deployer().upload_contract_wasm(POOL_V1),
+        v2: env.deployer().upload_contract_wasm(POOL_V2),
+        frozen: env.deployer().upload_contract_wasm(POOL_FROZEN),
+    };
+    let live_hash = match live {
+        Live::V1 => h.v1.clone(),
+        Live::V2 => h.v2.clone(),
+    };
+    let issuer = Address::generate(&env);
+    let ta = env
+        .register_stellar_asset_contract_v2(issuer.clone())
+        .address();
+    let tb = env
+        .register_stellar_asset_contract_v2(issuer.clone())
+        .address();
+    let bt = env.register_stellar_asset_contract_v2(issuer).address();
+    let admin = Address::generate(&env);
+    let reg = env.register(registry::WASM, ());
+    let tw = env.register(
+        tripwire::WASM,
+        (
+            admin.clone(),
+            String::from_str(&env, "decoy-pool"),
+            live_hash,
+            h.frozen.clone(),
+            bt.clone(),
+            BOUNTY,
+            DELAY,
+            reg.clone(),
+            String::from_str(&env, REG_NAME),
+        ),
+    );
+    let twc = tripwire::Client::new(&env, &tw);
+    let fleet: std::vec::Vec<Address> = twc
+        .deploy_fleet(
+            &n,
+            &soroban_sdk::vec![&env, ta.into_val(&env), tb.into_val(&env)],
+            &BytesN::from_array(&env, &[7u8; 32]),
+        )
+        .iter()
+        .collect();
+    let lp = Address::generate(&env);
+    let fx = Fx {
+        env,
+        admin,
+        tw,
+        reg,
+        ta,
+        tb,
+        bt,
+        h,
+        fleet,
+        lp,
+    };
+    fx.mint(&fx.bt, &fx.tw, BOUNTY);
+    for i in 0..fx.fleet.len() {
+        let m = if i == 0 { 1 } else { PROD_MULT };
+        fx.mint(&fx.ta, &fx.lp, DECOY_A * m);
+        fx.mint(&fx.tb, &fx.lp, DECOY_B * m);
+        fx.pool(i)
+            .deposit(&fx.lp, &(DECOY_A * m), &(DECOY_B * m), &0);
+        fx.twc().poke(&fx.fleet[i]);
+    }
+    fx
+}
