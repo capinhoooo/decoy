@@ -1,0 +1,45 @@
+{
+  "name": "@decoy/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Decoy keeper, testnet event cache and read API",
+  "license": "Apache-2.0",
+  "scripts": {
+    "start": "bun run src/index.ts",
+    "dev": "bun --watch src/index.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "db:status": "prisma migrate status"
+  },
+  "dependencies": {
+    "@fastify/cors": "11.4.3",
+    "@fastify/helmet": "13.2.1",
+    "@fastify/rate-limit": "11.3.1",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "@stellar/stellar-sdk": "17.5.0",
+    "dotenv": "17.4.2",
+    "fastify": "5.12.10",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "prisma": "7.10.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/bun": "1.4.4",
+    "@types/pg": "8.23.1",
+    "eslint": "10.17.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0"
+  },
+  "overrides": {
+    "axios": "1.21.1",
+    "effect": "3.22.6",
+    "mysql2": "3.25.0"
+  }
+}
