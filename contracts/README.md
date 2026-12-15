@@ -74,3 +74,81 @@ Rust workspace on `soroban-sdk` 30.0.0 for Stellar protocol 30. One tripwire con
 
 Every pool exposes `decoy_health() -> (U256, U256)`, value per share as a fraction, plus `paused()` and `version()`. The tripwire compares fractions by cross-multiplying in `U256` ([`fell`](pool-core/src/lib.rs#L279)), so there is no rounding.
 
+The first deposit locks [`MIN_LIQUIDITY = 1000`](pool-core/src/lib.rs#L52) shares that nobody holds and refuses tiny seeds, so value per share cannot be reset by an exit and re-deposit. `deposit` takes a `min_shares` bound against front-run seeds.
+
+The planted bug lives in [`pool-core`](pool-core/src/lib.rs#L38): `WithdrawMode::BurnFirst` divides by `S - shares` instead of `S`. `pool-v1` uses it; `pool-v2` uses `Floor`.
+
+## Error codes
+
+Tripwire ([`TripError`](tripwire/src/lib.rs#L99)):
+
+| Code | Name | Meaning |
+|---|---|---|
+| 1 | NotArmed | The fleet is frozen or patching |
+| 2 | NotIdentical | A pool does not resolve to the tag hash |
+| 3 | ProductionAlreadyBreached | A production pool already fell; use `trip_breach` |
+| 4 | NotBreached | The exploit did not lower the decoy |
+| 5 | GreedyExploit | The exploit also lowered a production pool |
+| 6 | NotInFleet | The pool is not a fleet member |
+| 7 | NoBreach | `trip_breach` on a healthy pool |
+| 8 | TooEarly | The patch timelock has not passed |
+| 9 | UnpublishedWasm | The Registry does not list this hash for this version |
+| 10 | BountyUnfunded | The tripwire holds less than the bounty |
+| 11 | NoPending | No patch queued |
+| 12 | FleetFull | Fleet size cap reached |
+| 13 | NoCommit | No commit for this hunter, exploit and salt |
+| 14 | CommitTooFresh | Claim in the same ledger as the commit |
+| 15 | InvalidConfig | Constructor arguments out of range |
+| 17 | EmptyFleet | No pools |
+| 18 | NotFirstCommit | Another hunter committed to this Wasm first |
+| 19 | NotWasmExploit | The exploit is not a Wasm contract |
+| 2200, 2201, 2203 | Ownership | OpenZeppelin role-transfer codes |
+
+Pools ([`PoolError`](pool-core/src/lib.rs#L22)): 2 Slippage, 3 ZeroAmount, 4 Insufficient, 5 TooLarge, 1000 EnforcedPause (the OpenZeppelin Pausable code).
+
+## Events
+
+`FleetDeployed`, `DecoyRotated`, `Committed`, `Claimed`, `FleetFrozen`, `PatchProposed`, `PatchCancelled`, `PatchApplied`, `OwnershipTransfer`, `OwnershipTransferCompleted` ([definitions](tripwire/src/lib.rs#L126)). The backend indexes them and maps each to a monitor.
+
+## Tests
+
+46 integration tests in [`tests/src`](tests/src), all on the real contracts with test tokens and the Registry fixture:
+
+| File | Covers |
+|---|---|
+| [`claim.rs`](tests/src/claim.rs) | The claim path and every refusal: no commit, same ledger, copied exploit, recommit, missing signature, greedy exploit, no breach, unfunded, front-runners |
+| [`fleet.rs`](tests/src/fleet.rs) | One tag for the whole fleet, frozen build keeps withdraw open, foreign contracts on the tag, poke, trip_breach, config limits |
+| [`patch.rs`](tests/src/patch.rs) | Timelock, Registry gate, wrong version, cancel, permissionless apply, rotation, patch that would hide a breach |
+| [`ttl.rs`](tests/src/ttl.rs) | `bump` without auth, a week of rent at most on hot paths, freeze after weeks of quiet |
+| [`admin.rs`](tests/src/admin.rs) | Two-step ownership, expiry, cancel |
+| [`generic.rs`](tests/src/generic.rs) | A vault fleet claims and freezes with the same tripwire |
+| [`invariant.rs`](tests/src/invariant.rs) | Value per share invariants |
+
+## Build and test
+
+```sh
+cd contracts
+stellar contract build
+cargo test
+cargo clippy
+```
+
+`rust-toolchain.toml` pins the toolchain and the `wasm32v1-none` target. Check with `stellar contract build`, `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test`.
+
+## Deployed hashes
+
+| Build | Hash |
+|---|---|
+| tripwire | `d7eff680bcb42dced334fc789135c8c05bfed423ce10702e7ad5fd4eac7a254a` |
+| pool_v1 | `be5112c0bbfb0c26b3478ae52be23f9274a2675a5571e274a7f45830ca6d0b5e` |
+| pool_v2 | `3cc5c13f191b9b3ba19559282b9bf9dff2a701b068582a4648c781fb2ae2eb5d` |
+| pool_frozen | `bd96a383ed4922614d8bc1c16d0c548d9c9431dccb566870636d0ee77f9f0373` |
+
+Addresses are in the [root README](../README.md#live-deployment) and [`proofs/testnet.json`](../proofs/testnet.json).
+
+## Design notes
+
+- **Why Ownable and Pausable are written here.** OpenZeppelin's Stellar library 0.8.0 requires `soroban-sdk` ^28, and this workspace is on 30.0.0 for protocol 30. The tripwire keeps OpenZeppelin's function names, events and error codes so OZ-aware tools still read it.
+- **Freeze is the last step that touches pools.** A claim never leaves a pool half on the old build.
+- **Rent.** Hot paths extend only when under a day is left, to 7 days, because testnet rent was spiked in December 2026. `bump` is permissionless and the backend calls it.
+- **No `renounce_ownership`.** Without an owner no patch could re-arm a frozen fleet.
