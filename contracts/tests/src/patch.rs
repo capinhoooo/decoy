@@ -109,3 +109,66 @@ fn rejects_non_admin_proposal_and_apply_without_pending() {
         .is_err());
 }
 
+#[test]
+fn cancelled_patch_cannot_be_applied() {
+    let fx = frozen_fleet();
+    let v = String::from_str(&fx.env, "0.2.0");
+    fx.regc()
+        .publish(&String::from_str(&fx.env, REG_NAME), &v, &fx.h.v2);
+    fx.twc().propose_patch(&fx.h.v2, &v);
+    fx.twc().cancel_patch();
+    fx.advance(1, DELAY);
+    assert_eq!(
+        fx.twc().try_apply_patch(),
+        trip_err(tripwire::TripError::NoPending)
+    );
+}
+
+#[test]
+fn apply_patch_is_permissionless_once_due() {
+    let fx = frozen_fleet();
+    let v = String::from_str(&fx.env, "0.2.0");
+    fx.regc()
+        .publish(&String::from_str(&fx.env, REG_NAME), &v, &fx.h.v2);
+    fx.twc().propose_patch(&fx.h.v2, &v);
+    fx.advance(1, DELAY);
+    fx.env.set_auths(&[]);
+    fx.twc().apply_patch();
+    assert_eq!(fx.twc().status(), tripwire::Status::Armed);
+}
+
+#[test]
+fn rejects_decoy_rotation_while_frozen_or_from_non_admin() {
+    let fx = frozen_fleet();
+    let salt = BytesN::from_array(&fx.env, &[8u8; 32]);
+    assert_eq!(
+        fx.twc().try_rotate_decoy(&fx.amm_args(), &salt),
+        trip_err(tripwire::TripError::NotArmed)
+    );
+    fx.patch_to(&fx.h.v2.clone(), "0.2.0");
+    fx.env.set_auths(&[]);
+    assert!(fx.twc().try_rotate_decoy(&fx.amm_args(), &salt).is_err());
+}
+
+#[test]
+fn rejects_patch_that_would_hide_an_untripped_breach() {
+    // Audit L-1: applying a patch to an armed fleet re-checkpoints every pool,
+    // which would erase a breach nobody had tripped yet.
+    let fx = setup(3, Live::V1);
+    let thief = fx.funded_exploit();
+    fx.mint(&fx.ta, &thief, DECOY_A * PROD_MULT);
+    fx.mint(&fx.tb, &thief, DECOY_B * PROD_MULT);
+    exploit::Client::new(&fx.env, &thief).run(&fx.fleet[1]);
+    let v = String::from_str(&fx.env, "0.2.0");
+    fx.regc()
+        .publish(&String::from_str(&fx.env, REG_NAME), &v, &fx.h.v2);
+    fx.twc().propose_patch(&fx.h.v2, &v);
+    fx.advance(1, DELAY);
+    assert_eq!(
+        fx.twc().try_apply_patch(),
+        trip_err(tripwire::TripError::ProductionAlreadyBreached)
+    );
+    fx.twc().trip_breach(&fx.fleet[1]);
+    fx.twc().apply_patch();
+    assert_eq!(fx.twc().status(), tripwire::Status::Armed);
+}
