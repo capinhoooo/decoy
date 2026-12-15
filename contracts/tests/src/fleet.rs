@@ -61,3 +61,55 @@ fn frozen_build_keeps_lp_exit_open_and_refuses_swaps_and_deposits() {
     assert_eq!(fx.pool(2).state().2, 1_000, "only the locked shares remain");
 }
 
+#[test]
+fn foreign_contract_on_the_tag_follows_the_freeze_but_is_not_in_the_fleet() {
+    let fx = setup(2, Live::V1);
+    let stranger = Address::generate(&fx.env);
+    let foreign = fx
+        .env
+        .deployer()
+        .with_address(stranger, [9u8; 32])
+        .deploy_contract(
+            ContractExecutable::ExternalRef(ContractExecutableRef {
+                owner: fx.tw.clone(),
+                tag: String::from_str(&fx.env, "decoy-pool"),
+            }),
+            (fx.ta.clone(), fx.tb.clone()),
+        );
+    assert!(!fx.twc().fleet().contains(&foreign));
+    assert_eq!(
+        fx.twc().try_poke(&foreign),
+        trip_err(tripwire::TripError::NotInFleet)
+    );
+    assert_eq!(
+        fx.twc().try_trip_breach(&foreign),
+        trip_err(tripwire::TripError::NotInFleet)
+    );
+}
+
+#[test]
+fn rejects_fleet_beyond_cap_and_non_admin_deploys() {
+    let fx = setup(2, Live::V1);
+    let salt = BytesN::from_array(&fx.env, &[3u8; 32]);
+    assert_eq!(
+        fx.twc().try_deploy_fleet(&15, &fx.amm_args(), &salt),
+        trip_err(tripwire::TripError::FleetFull)
+    );
+    assert_eq!(
+        fx.twc().try_deploy_fleet(&0, &fx.amm_args(), &salt),
+        trip_err(tripwire::TripError::FleetFull)
+    );
+    fx.env.set_auths(&[]);
+    assert!(fx
+        .twc()
+        .try_deploy_fleet(&1, &fx.amm_args(), &salt)
+        .is_err());
+    fx.env.mock_all_auths();
+    let added = fx.twc().deploy_fleet(&1, &fx.amm_args(), &salt);
+    assert_eq!(fx.twc().fleet().len(), 3);
+    assert!(
+        !fx.fleet.contains(&added.get(0).unwrap()),
+        "fresh address per index"
+    );
+}
+
