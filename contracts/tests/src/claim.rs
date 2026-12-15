@@ -199,3 +199,70 @@ fn rejects_exploit_that_reenters_tripwire() {
     assert_eq!(fx.twc().status(), tripwire::Status::Armed);
 }
 
+#[test]
+fn rejects_exploit_missing_nested_invoker_auth() {
+    let fx = setup(3, Live::V1);
+    let hunter = Address::generate(&fx.env);
+    let ex = fx.fixture(5, 1_0000000, 2_0000000, None);
+    fx.mint(&fx.ta, &ex, 1_0000000);
+    fx.mint(&fx.tb, &ex, 2_0000000);
+    assert!(fx.try_commit_and_claim(&hunter, &ex).is_err());
+    assert_eq!(fx.twc().status(), tripwire::Status::Armed);
+}
+
+#[test]
+fn rejects_claim_when_production_already_breached_then_anyone_trips() {
+    let fx = setup(3, Live::V1);
+    // A thief drains production pool 1 directly, skipping the bounty.
+    let thief = fx.funded_exploit();
+    fx.mint(&fx.ta, &thief, DECOY_A * PROD_MULT);
+    fx.mint(&fx.tb, &thief, DECOY_B * PROD_MULT);
+    exploit::Client::new(&fx.env, &thief).run(&fx.fleet[1]);
+    assert!(fx.twc().is_breached(&fx.fleet[1]));
+
+    let hunter = Address::generate(&fx.env);
+    let ex = fx.funded_exploit();
+    assert_eq!(
+        fx.try_commit_and_claim(&hunter, &ex),
+        trip_err(tripwire::TripError::ProductionAlreadyBreached)
+    );
+
+    // Permissionless: no auth mocked at all.
+    fx.env.set_auths(&[]);
+    fx.twc().trip_breach(&fx.fleet[1]);
+    assert_eq!(
+        fx.twc().status(),
+        tripwire::Status::Frozen(
+            tripwire::Reason::Breach(fx.fleet[1].clone()),
+            fx.env.ledger().sequence()
+        )
+    );
+    assert!(fx.versions().iter().all(|v| *v == 99));
+}
+
+#[test]
+fn rejects_second_claim_after_freeze() {
+    let fx = setup(2, Live::V1);
+    let hunter = Address::generate(&fx.env);
+    let ex = fx.funded_exploit();
+    assert_eq!(fx.try_commit_and_claim(&hunter, &ex), Ok(Ok(())));
+    let ex2 = fx.funded_exploit();
+    assert_eq!(
+        fx.try_commit_and_claim(&hunter, &ex2),
+        trip_err(tripwire::TripError::NotArmed)
+    );
+}
+
+#[test]
+fn rejects_claim_when_bounty_unfunded() {
+    let fx = setup(2, Live::V1);
+    let sink = Address::generate(&fx.env);
+    TokenClient::new(&fx.env, &fx.bt).transfer(&fx.tw, &sink, &1);
+    let hunter = Address::generate(&fx.env);
+    let ex = fx.funded_exploit();
+    assert_eq!(
+        fx.try_commit_and_claim(&hunter, &ex),
+        trip_err(tripwire::TripError::BountyUnfunded)
+    );
+}
+
