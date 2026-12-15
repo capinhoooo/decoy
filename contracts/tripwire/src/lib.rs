@@ -197,3 +197,107 @@ pub struct OwnershipTransferCompleted {
     pub new_owner: Address,
 }
 
+#[contract]
+pub struct Tripwire;
+
+fn config(env: &Env) -> Config {
+    env.storage().instance().get(&Key::Config).expect("config")
+}
+
+fn owner(env: &Env) -> Address {
+    env.storage().instance().get(&Key::Owner).expect("owner")
+}
+
+fn fleet_of(env: &Env) -> Vec<Address> {
+    env.storage()
+        .instance()
+        .get(&Key::Fleet)
+        .unwrap_or(Vec::new(env))
+}
+
+fn status_of(env: &Env) -> Status {
+    env.storage().instance().get(&Key::Status).expect("status")
+}
+
+fn ttl_window(env: &Env) -> (u32, u32) {
+    let to = TTL_TARGET.min(env.storage().max_ttl());
+    (TTL_THRESHOLD.min(to), to)
+}
+
+/// Instance (and its code) plus the tag entry. If the tag entry is archived,
+/// no pool on it can be called at all, so every hot path keeps it alive.
+fn extend_instance(env: &Env) {
+    let (threshold, to) = ttl_window(env);
+    env.storage().instance().extend_ttl(threshold, to);
+    env.executable_refs()
+        .extend_ttl(&config(env).tag, threshold, to);
+}
+
+fn health_of(env: &Env, pool: &Address) -> Health {
+    env.invoke_contract(pool, &Symbol::new(env, "decoy_health"), Vec::new(env))
+}
+
+fn ckpt(env: &Env, pool: &Address) -> Health {
+    env.storage()
+        .persistent()
+        .get(&Key::Ckpt(pool.clone()))
+        .unwrap_or((U256::from_u32(env, 0), U256::from_u32(env, 0)))
+}
+
+fn set_ckpt(env: &Env, pool: &Address, snap: &Health) {
+    let key = Key::Ckpt(pool.clone());
+    let p = env.storage().persistent();
+    let (threshold, to) = ttl_window(env);
+    p.set(&key, snap);
+    p.extend_ttl(&key, threshold, to);
+}
+
+fn require_armed(env: &Env) {
+    if status_of(env) != Status::Armed {
+        panic_with_error!(env, TripError::NotArmed);
+    }
+}
+
+fn require_member(env: &Env, pool: &Address) {
+    if !fleet_of(env).contains(pool) {
+        panic_with_error!(env, TripError::NotInFleet);
+    }
+}
+
+/// Repoints the tag to the frozen build. Must be the last step that touches pools.
+fn freeze(env: &Env, reason: Reason) {
+    let cfg = config(env);
+    env.executable_refs().set(&cfg.tag, &cfg.frozen_hash);
+    let ledger = env.ledger().sequence();
+    env.storage()
+        .instance()
+        .set(&Key::Status, &Status::Frozen(reason.clone(), ledger));
+    FleetFrozen {
+        reason,
+        frozen_hash: cfg.frozen_hash,
+        ledger,
+    }
+    .publish(env);
+}
+
+/// Defense in depth: every member resolves to the tag's current hash. The real
+/// "follows the tag" proof is the instance entry, read off-chain by `verify`.
+fn identical(env: &Env) -> bool {
+    let want = match env.executable_refs().get(&config(env).tag) {
+        Some(h) => Executable::Wasm(h),
+        None => return false,
+    };
+    fleet_of(env)
+        .iter()
+        .all(|p| p.executable() == Some(want.clone()))
+}
+
+/// The commitment a hunter publishes before deploying the exploit.
+fn commitment(env: &Env, hunter: &Address, exploit: &Address, salt: &BytesN<32>) -> BytesN<32> {
+    let mut b = Bytes::new(env);
+    b.append(&hunter.clone().to_xdr(env));
+    b.append(&exploit.clone().to_xdr(env));
+    b.append(&salt.clone().into());
+    env.crypto().sha256(&b).into()
+}
+
