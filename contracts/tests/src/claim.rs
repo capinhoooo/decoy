@@ -66,3 +66,61 @@ fn rejects_claim_without_commit() {
     );
 }
 
+#[test]
+fn rejects_claim_in_the_commit_ledger() {
+    let fx = setup(3, Live::V1);
+    let hunter = Address::generate(&fx.env);
+    let ex = fx.funded_exploit();
+    let salt = BytesN::from_array(&fx.env, &[1u8; 32]);
+    fx.commit_for(&hunter, &ex, &salt);
+    fx.auth_claim(&hunter, &ex, &salt);
+    assert_eq!(
+        fx.twc().try_claim(&hunter, &ex, &salt),
+        trip_err(tripwire::TripError::CommitTooFresh)
+    );
+}
+
+#[test]
+fn rejects_front_runner_who_copies_a_deployed_exploit() {
+    let fx = setup(3, Live::V1);
+    let hunter = Address::generate(&fx.env);
+    let thief = Address::generate(&fx.env);
+    let salt = BytesN::from_array(&fx.env, &[9u8; 32]);
+    // Hunter commits before the exploit is visible on-chain.
+    let ex = fx.funded_exploit();
+    fx.commit_for(&hunter, &ex, &salt);
+    fx.advance(1, 5);
+
+    // The thief sees the exploit and the revealed salt, but has no commit of its own.
+    fx.auth_claim(&thief, &ex, &salt);
+    assert_eq!(
+        fx.twc().try_claim(&thief, &ex, &salt),
+        trip_err(tripwire::TripError::NoCommit)
+    );
+    // Committing now is too late: the hunter can reveal in this very ledger.
+    fx.env.mock_all_auths();
+    fx.commit_for(&thief, &ex, &salt);
+    fx.auth_claim(&thief, &ex, &salt);
+    assert_eq!(
+        fx.twc().try_claim(&thief, &ex, &salt),
+        trip_err(tripwire::TripError::CommitTooFresh)
+    );
+    fx.auth_claim(&hunter, &ex, &salt);
+    fx.twc().claim(&hunter, &ex, &salt);
+    assert_eq!(fx.bal(&fx.bt, &hunter), BOUNTY);
+    assert_eq!(fx.bal(&fx.bt, &thief), 0);
+}
+
+#[test]
+fn rejects_recommit_that_would_reset_age() {
+    let fx = setup(2, Live::V1);
+    let c = BytesN::from_array(&fx.env, &[5u8; 32]);
+    let h = BytesN::from_array(&fx.env, &[6u8; 32]);
+    let who = Address::generate(&fx.env);
+    fx.twc().commit(&who, &c, &h);
+    let first = fx.twc().committed_at(&c);
+    fx.advance(3, 15);
+    fx.twc().commit(&who, &c, &h);
+    assert_eq!(fx.twc().committed_at(&c), first);
+}
+
