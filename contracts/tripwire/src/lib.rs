@@ -301,3 +301,20 @@ fn commitment(env: &Env, hunter: &Address, exploit: &Address, salt: &BytesN<32>)
     env.crypto().sha256(&b).into()
 }
 
+/// Stellar Registry `fetch_hash(wasm_name, Some(version))`. Any failure reads as unpublished.
+fn published_hash(env: &Env, cfg: &Config, version: &String) -> Option<BytesN<32>> {
+    let args: Vec<Val> = vec![
+        env,
+        cfg.registry_name.into_val(env),
+        Some(version.clone()).into_val(env),
+    ];
+    match env.try_invoke_contract::<BytesN<32>, soroban_sdk::Error>(
+        &cfg.registry,
+        &Symbol::new(env, "fetch_hash"),
+        args,
+    ) {
+        Ok(Ok(h)) => Some(h),
+        _ => None,
+    }
+}
+
