@@ -149,3 +149,32 @@ const schema = z
     }
   });
 
+export interface Config {
+  nodeEnv: 'development' | 'production' | 'test';
+  port: number;
+  host: string;
+  logLevel: string;
+  databaseUrl: string;
+  corsOrigins: string[];
+  /** Empty means no proxy is trusted. */
+  trustProxy: string[];
+  rateLimitMax: number;
+  rpcUrl: string;
+  rpcAllowHttp: boolean;
+  networkPassphrase: string;
+  isTestnet: boolean;
+  tripwireId: string | undefined;
+  proofsPath: string;
+  keeperEnabled: boolean;
+  keeperSecret: string | undefined;
+  keeperMinStroops: bigint;
+  pokeIntervalSec: number;
+  eventsIntervalSec: number;
+  keepaliveIntervalSec: number;
+  cacheTtlMs: number;
+  cacheStaleMs: number;
+  alertWebhookUrl: string | undefined;
+  alertWebhookSecret: string | undefined;
+  alertWebhookMaxAgeSec: number;
+}
+
