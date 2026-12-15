@@ -266,3 +266,66 @@ fn rejects_claim_when_bounty_unfunded() {
     );
 }
 
+#[test]
+fn claim_fits_mainnet_limits_at_max_fleet() {
+    let fx = setup(16, Live::V1);
+    let hunter = Address::generate(&fx.env);
+    let ex = fx.funded_exploit();
+    let salt = BytesN::from_array(&fx.env, &[42u8; 32]);
+    fx.commit_for(&hunter, &ex, &salt);
+    fx.advance(1, 5);
+    fx.auth_claim(&hunter, &ex, &salt);
+    // Mainnet tx instruction limit. Memory is raised only for the test harness's
+    // never-refunded diagnostic shadow budget (spike finding).
+    fx.env
+        .cost_estimate()
+        .budget()
+        .reset_limits(400_000_000, 400_000_000);
+    fx.twc().claim(&hunter, &ex, &salt);
+    let r = fx.env.cost_estimate().resources();
+    std::println!(
+        "claim n=16: insns={} mem={} write_entries={}",
+        r.instructions,
+        r.mem_bytes,
+        r.write_entries
+    );
+    assert!(r.instructions < 400_000_000);
+    assert!(r.mem_bytes < 41_943_040);
+}
+
+// Regressions from the independent audit (H-1, M-2).
+
+#[test]
+fn rejects_copier_reusing_the_hunters_deployed_exploit_in_the_same_ledger() {
+    let fx = setup(3, Live::V1);
+    let hunter = Address::generate(&fx.env);
+    let copier = Address::generate(&fx.env);
+    let ex = fx.funded_exploit();
+    let (s1, s2) = (
+        BytesN::from_array(&fx.env, &[1u8; 32]),
+        BytesN::from_array(&fx.env, &[2u8; 32]),
+    );
+    // Both commit in the same ledger; the hunter's commit for this wasm lands first.
+    fx.commit_for(&hunter, &ex, &s1);
+    fx.commit_for(&copier, &ex, &s2);
+    fx.advance(1, 5);
+    fx.auth_claim(&copier, &ex, &s2);
+    assert_eq!(
+        fx.twc().try_claim(&copier, &ex, &s2),
+        trip_err(tripwire::TripError::NotFirstCommit)
+    );
+    // Redeploying the same wasm at a new address does not help either.
+    let copy = fx.funded_exploit();
+    fx.env.mock_all_auths();
+    fx.commit_for(&copier, &copy, &s2);
+    fx.advance(1, 5);
+    fx.auth_claim(&copier, &copy, &s2);
+    assert_eq!(
+        fx.twc().try_claim(&copier, &copy, &s2),
+        trip_err(tripwire::TripError::NotFirstCommit)
+    );
+    fx.auth_claim(&hunter, &ex, &s1);
+    fx.twc().claim(&hunter, &ex, &s1);
+    assert_eq!(fx.bal(&fx.bt, &hunter), BOUNTY);
+}
+
