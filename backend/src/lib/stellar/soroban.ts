@@ -317,3 +317,17 @@ export class Soroban implements FundingChain {
   }
 }
 
+export function describeExecutable(exe: xdr.ContractExecutable): Executable {
+  switch (exe.type) {
+    case 'contractExecutableExternalRef':
+      return {
+        type: 'externalRef',
+        owner: Address.fromScAddress(exe.externalRef.executableOwner).toString(),
+        tag: exe.externalRef.tag.toString(),
+      };
+    case 'contractExecutableWasm':
+      return { type: 'wasm', hash: hex(exe.wasmHash.value) };
+    default:
+      return { type: 'stellarAsset' };
+  }
+}
