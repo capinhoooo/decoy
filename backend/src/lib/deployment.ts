@@ -40,3 +40,72 @@ function deployLedgerOf(p: Proofs): number | null {
   return txs.length ? Math.min(...txs.map((t) => t.ledger)) : null;
 }
 
+/**
+ * TRIPWIRE_ID wins; otherwise the proofs file. The file is re-read when its
+ * mtime changes, so a deploy that runs after the API started is picked up.
+ */
+export class FileDeploymentSource implements DeploymentSource {
+  private cached: { mtimeMs: number; raw: Record<string, unknown> | null; parsed: Proofs | null } =
+    { mtimeMs: -1, raw: null, parsed: null };
+  private lastWarning = '';
+
+  constructor(
+    private readonly path: string,
+    private readonly envTripwire: string | undefined,
+    private readonly log: Logger,
+  ) {}
+
+  private load() {
+    let mtimeMs: number;
+    try {
+      mtimeMs = statSync(this.path).mtimeMs;
+    } catch {
+      this.cached = { mtimeMs: -1, raw: null, parsed: null };
+      return this.cached;
+    }
+    if (mtimeMs === this.cached.mtimeMs) return this.cached;
+    let raw: Record<string, unknown> | null = null;
+    let parsed: Proofs | null = null;
+    try {
+      raw = JSON.parse(readFileSync(this.path, 'utf8')) as Record<string, unknown>;
+      const r = proofsSchema.safeParse(raw);
+      if (r.success) parsed = r.data;
+      else this.warnOnce(`proofs file has an unexpected shape: ${r.error.issues[0]?.message}`);
+    } catch (err) {
+      this.warnOnce(`proofs file is not valid JSON: ${(err as Error).message}`);
+    }
+    this.cached = { mtimeMs, raw, parsed };
+    if (parsed) {
+      this.log.info({ tripwire: parsed.contracts.tripwire, path: this.path }, 'loaded proofs');
+    }
+    return this.cached;
+  }
+
+  private warnOnce(msg: string) {
+    if (msg === this.lastWarning) return;
+    this.lastWarning = msg;
+    this.log.warn({ path: this.path }, msg);
+  }
+
+  current(): Deployment | null {
+    const { parsed } = this.load();
+    if (this.envTripwire) {
+      const same = parsed?.contracts.tripwire === this.envTripwire;
+      return {
+        tripwireId: this.envTripwire,
+        deployLedger: same && parsed ? deployLedgerOf(parsed) : null,
+        source: 'env',
+      };
+    }
+    if (!parsed) return null;
+    return {
+      tripwireId: parsed.contracts.tripwire,
+      deployLedger: deployLedgerOf(parsed),
+      source: 'proofs',
+    };
+  }
+
+  proofs(): Record<string, unknown> | null {
+    return this.load().raw;
+  }
+}
