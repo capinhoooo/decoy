@@ -64,3 +64,57 @@ export interface SignedTx {
   feeBumped: boolean;
 }
 
+/** Max fee a simulated invocation will charge: resource fee plus inclusion fee(s). */
+export function feeFor(sim: rpc.Api.SimulateTransactionSuccessResponse): {
+  resourceFee: bigint;
+  total: bigint;
+  needsBump: boolean;
+} {
+  const resourceFee = BigInt(sim.minResourceFee);
+  const inclusion = BigInt(BASE_FEE);
+  const needsBump = resourceFee + inclusion > UINT32_MAX;
+  // A fee bump pays inclusion for two operations: the call and the bump itself.
+  return { resourceFee, total: resourceFee + inclusion * (needsBump ? 2n : 1n), needsBump };
+}
+
+/**
+ * Assembles and signs a simulated invocation. When rent pushes the fee past the
+ * uint32 tx fee field, it does what stellar-cli does: the inner tx carries fee 0
+ * and the real resourceFee, and a fee bump from the same account pays for it.
+ */
+export function signAssembled(
+  raw: Transaction,
+  sim: rpc.Api.SimulateTransactionSuccessResponse,
+  signer: Keypair,
+  passphrase: string,
+): SignedTx {
+  const { resourceFee, total, needsBump } = feeFor(sim);
+  if (!needsBump) {
+    const tx = rpc.assembleTransaction(raw, sim).build();
+    tx.sign(signer);
+    return { tx, feeStroops: total, feeBumped: false };
+  }
+  // The builder refuses fees above uint32, so assemble with a zero resource fee and patch the XDR.
+  const zeroed = {
+    ...sim,
+    minResourceFee: '0',
+    transactionData: new SorobanDataBuilder(sim.transactionData.build()).setResourceFee(0),
+  };
+  const draft = rpc.assembleTransaction(raw, zeroed).build();
+  const wire = draft.toEnvelope().toXdrObject() as unknown as {
+    v1: { tx: { fee: number; ext: { sorobanData: { resourceFee: bigint } } } };
+  };
+  wire.v1.tx.fee = 0;
+  wire.v1.tx.ext.sorobanData.resourceFee = resourceFee;
+  const inner = new Transaction(
+    xdr.TransactionEnvelope.fromXdrObject(wire as unknown as Parameters<typeof xdr.TransactionEnvelope.fromXdrObject>[0]),
+    passphrase,
+  );
+  inner.sign(signer);
+  const tx = TransactionBuilder.buildFeeBumpTransaction(signer, BASE_FEE, inner, passphrase);
+  tx.sign(signer);
+  return { tx, feeStroops: total, feeBumped: true };
+}
+
+const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
+
