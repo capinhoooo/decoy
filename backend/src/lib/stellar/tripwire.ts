@@ -194,3 +194,19 @@ export class Tripwire {
   }
 }
 
+// Pools share one interface across the v1, v2 and frozen builds.
+const poolRead = async (soroban: Soroban, pool: string, method: string) =>
+  scValToNative(await soroban.simulate(pool, method, [], POOL_ERRORS));
+
+export async function poolState(soroban: Soroban, pool: string): Promise<Snap> {
+  return decodeSnap(await poolRead(soroban, pool, 'state'));
+}
+
+export async function poolHealth(soroban: Soroban, pool: string): Promise<Health> {
+  return decodeHealth(await poolRead(soroban, pool, 'decoy_health'));
+}
+
+/** OpenZeppelin Pausable read: true once the tag points at the frozen build. */
+export async function poolPaused(soroban: Soroban, pool: string): Promise<boolean> {
+  return Boolean(await poolRead(soroban, pool, 'paused'));
+}
