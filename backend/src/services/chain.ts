@@ -53,3 +53,60 @@ export interface SnapView {
   totalShares: string;
 }
 
+export interface PoolView {
+  address: string;
+  index: number;
+  role: 'decoy' | 'production';
+  executable: Executable | null;
+  /** Instance executable is ExternalRef(tripwire, config.tag), so it follows every repoint. */
+  followsTag: boolean;
+  resolvedHash: string | null;
+  version: number | null;
+  /** Raw reserves and share supply from state(). */
+  state: SnapView | null;
+  /** decoy_health(): the value the tripwire checkpoints and compares. */
+  health: HealthView | null;
+  checkpoint: HealthView | null;
+  /** OpenZeppelin Pausable read: true once the tag points at the frozen build. */
+  paused: boolean | null;
+  breached: boolean | null;
+  liveUntilLedgerSeq: number | null;
+  error: string | null;
+}
+
+export interface FleetView {
+  deployed: true;
+  tripwire: string;
+  tag: { owner: string; name: string };
+  tagHash: string | null;
+  latestLedger: number;
+  status: FleetStatus;
+  sentinel: string;
+  ttl: TtlReport;
+  pools: PoolView[];
+}
+
+export interface CommitmentView {
+  tripwire: string;
+  commitment: string;
+  /** Ledger at which the commitment was recorded, if it is live on chain. */
+  committedAt: number | null;
+}
+
+/** What the HTTP layer needs from the chain. Tests inject a fake. */
+export interface ChainReader {
+  status(): Promise<StatusView | NotDeployedView>;
+  fleet(): Promise<FleetView | NotDeployedView>;
+  commitment(hunter: string, exploit: string, saltHex: string): Promise<CommitmentView>;
+}
+
+const NOT_DEPLOYED: NotDeployedView = { deployed: false, status: 'not deployed' };
+
+const healthView = (h: Health): HealthView => ({ num: h[0].toString(), den: h[1].toString() });
+
+const snapView = (s: Snap): SnapView => ({
+  reserveA: s[0].toString(),
+  reserveB: s[1].toString(),
+  totalShares: s[2].toString(),
+});
+
