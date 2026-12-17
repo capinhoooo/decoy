@@ -68,3 +68,55 @@ if (config.keeperEnabled) {
   );
 }
 
+const app = await buildApp({ config, logger: log, chain, events: store, alerts: store, db: store, deployments });
+
+let closing = false;
+async function shutdown(signal: string) {
+  if (closing) return;
+  closing = true;
+  log.info({ signal }, 'shutting down');
+  const force = setTimeout(() => {
+    log.error('shutdown timed out, exiting');
+    process.exit(1);
+  }, 20_000);
+  try {
+    await Promise.all(jobs.map((j) => j.stop()));
+    // Each queued webhook is bounded by its 5 s timeout.
+    await sink.drain();
+    await app.close();
+    await prisma.$disconnect();
+    clearTimeout(force);
+    process.exit(0);
+  } catch (err) {
+    log.error({ err }, 'error during shutdown');
+    process.exit(1);
+  }
+}
+
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('unhandledRejection', (err) => log.error({ err }, 'unhandled rejection'));
+
+try {
+  await app.listen({ port: config.port, host: config.host });
+} catch (err) {
+  log.fatal({ err }, 'failed to start');
+  await prisma.$disconnect().catch(() => undefined);
+  process.exit(1);
+}
+
+const d = deployments.current();
+log.info(
+  {
+    network: config.isTestnet ? 'testnet' : config.networkPassphrase,
+    rpc: config.rpcUrl,
+    tripwire: d?.tripwireId ?? null,
+    source: d?.source ?? null,
+    keeper: config.keeperEnabled,
+    corsOrigins: config.corsOrigins,
+    alertWebhook: config.alertWebhookUrl ? new URL(config.alertWebhookUrl).origin : null,
+    alertWebhookSigned: Boolean(config.alertWebhookSecret),
+  },
+  d ? 'decoy backend ready' : 'decoy backend ready, tripwire not deployed yet',
+);
+for (const j of jobs) j.start();
