@@ -84,3 +84,143 @@ export interface Database {
   ping(): Promise<boolean>;
 }
 
+export class PrismaEventStore implements EventStore, AlertReader, Database, WorkerStore {
+  constructor(private readonly prisma: PrismaClient) {}
+
+  async list(q: EventQuery): Promise<StoredEvent[]> {
+    const rows = await this.prisma.chainEvent.findMany({
+      where: {
+        tripwire: q.tripwire,
+        ...(q.kind ? { kind: q.kind } : {}),
+        ...(q.before ? { id: { lt: q.before } } : {}),
+      },
+      // RPC event ids are zero padded TOIDs, so string order is chain order.
+      orderBy: { id: 'desc' },
+      take: q.limit,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      contract: r.contract,
+      kind: r.kind,
+      data: r.data,
+      ledger: r.ledger,
+      txHash: r.txHash,
+      ts: r.ts.toISOString(),
+    }));
+  }
+
+  /**
+   * Inserts events, their alerts and the new cursor in one transaction, so the
+   * cursor never moves past an event whose alert was not stored. Re-delivered
+   * events and alerts are skipped by primary key.
+   */
+  async append(
+    events: DecodedEvent[],
+    cursorId: string,
+    cursor: string,
+    ledger: number,
+    alerts: AlertInput[] = [],
+  ): Promise<AlertInput[]> {
+    // Defaults (2 s wait, 5 s run) tripped under slow Docker I/O; a miss only delays a tick.
+    const opts = { maxWait: 10_000, timeout: 30_000 };
+    const [, inserted] = await this.prisma.$transaction(
+      [
+        this.prisma.chainEvent.createMany({
+          data: events.map((e) => ({ ...e, data: e.data as object })),
+          skipDuplicates: true,
+        }),
+        this.prisma.alert.createManyAndReturn({
+          data: alerts.map(alertRow),
+          skipDuplicates: true,
+          select: { id: true },
+        }),
+        this.prisma.cursor.upsert({
+          where: { id: cursorId },
+          create: { id: cursorId, value: cursor, ledger },
+          update: { value: cursor, ledger },
+        }),
+      ],
+      opts,
+    );
+    return created(alerts, inserted);
+  }
+
+  async recordAlerts(alerts: AlertInput[]): Promise<AlertInput[]> {
+    if (!alerts.length) return [];
+    const inserted = await this.prisma.alert.createManyAndReturn({
+      data: alerts.map(alertRow),
+      skipDuplicates: true,
+      select: { id: true },
+    });
+    return created(alerts, inserted);
+  }
+
+  countEvents(tripwire: string, kinds: string[], fromLedger: number, toLedger: number): Promise<number> {
+    return this.prisma.chainEvent.count({
+      where: { tripwire, kind: { in: kinds }, ledger: { gt: fromLedger, lte: toLedger } },
+    });
+  }
+
+  async eventsOf(tripwire: string, limit: number): Promise<DecodedEvent[]> {
+    const rows = await this.prisma.chainEvent.findMany({ where: { tripwire }, orderBy: { id: 'asc' }, take: limit });
+    return rows.map((r) => ({ ...r, data: r.data as Record<string, unknown> }));
+  }
+
+  async listAlerts(q: AlertQuery): Promise<StoredAlert[]> {
+    let where: object = { tripwire: q.tripwire };
+    if (q.before) {
+      const anchor = await this.prisma.alert.findFirst({
+        where: { id: q.before, tripwire: q.tripwire },
+        select: { ledger: true },
+      });
+      if (!anchor) return [];
+      where = {
+        tripwire: q.tripwire,
+        OR: [{ ledger: { lt: anchor.ledger } }, { ledger: anchor.ledger, id: { lt: q.before } }],
+      };
+    }
+    const rows = await this.prisma.alert.findMany({
+      where,
+      orderBy: [{ ledger: 'desc' }, { id: 'desc' }],
+      take: q.limit,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      monitorId: r.monitorId,
+      severity: r.severity,
+      eventId: r.eventId,
+      ledger: r.ledger,
+      data: r.data,
+      createdAt: r.createdAt.toISOString(),
+    }));
+  }
+
+  cursor(id: string) {
+    return this.prisma.cursor.findUnique({ where: { id } });
+  }
+
+  setCursor(id: string, value: string, ledger: number) {
+    return this.prisma.cursor.upsert({
+      where: { id },
+      create: { id, value, ledger },
+      update: { value, ledger },
+    });
+  }
+
+  /** Answers within `timeoutMs` so the healthcheck never waits on the pool's 5 s connect timeout. */
+  async ping(timeoutMs = 1_500): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>((r) => {
+      timer = setTimeout(() => r(false), timeoutMs);
+    });
+    const query = this.prisma.$queryRaw`SELECT 1`.then(
+      () => true,
+      () => false,
+    );
+    try {
+      return await Promise.race([query, late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
