@@ -64,3 +64,12 @@ export function resumePoint(
   };
 }
 
+interface EventsDeps {
+  deployments: DeploymentSource;
+  soroban: Soroban;
+  store: WorkerStore;
+  sink: AlertSink;
+  log: Logger;
+  now?: () => number;
+}
+
