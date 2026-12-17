@@ -111,3 +111,58 @@ export function alertsForEvents(events: DecodedEvent[], now: number): AlertInput
   return out;
 }
 
+export interface TagRead {
+  hash: string | null;
+  ledger: number;
+}
+
+/**
+ * Repudiate.1.M.1: a tag repoint emits no system event, so a hash change is
+ * explained only by tripwire's own fleet_frozen or patch_applied in between.
+ */
+export function tagChangeAlert(
+  tripwire: string,
+  prev: TagRead,
+  now: TagRead,
+  explainingEvents: number,
+  occurredAt: Date,
+): AlertInput | null {
+  if (prev.hash === now.hash || explainingEvents > 0) return null;
+  return {
+    id: `${tripwire}:Repudiate.1.M.1:${now.ledger}:${now.hash ?? 'none'}`,
+    tripwire,
+    monitorId: 'Repudiate.1.M.1',
+    severity: 'critical',
+    eventId: null,
+    ledger: now.ledger,
+    occurredAt,
+    summary: `tag hash changed without fleet_frozen or patch_applied between ledgers ${prev.ledger} and ${now.ledger}`,
+    data: { previousHash: prev.hash, currentHash: now.hash, fromLedger: prev.ledger, toLedger: now.ledger },
+  };
+}
+
+/**
+ * DoS.2.M.1: some tracked entry has under a day of TTL. Keyed by the lowest
+ * liveUntilLedgerSeq, so one low-TTL episode alerts once, and again only after
+ * a bump moves it and it runs low again.
+ */
+export function ttlAlert(
+  tripwire: string,
+  report: { latestLedger: number; minLedgersLeft: number | null },
+  occurredAt: Date,
+): AlertInput | null {
+  const left = report.minLedgersLeft;
+  if (left === null || left >= TTL_ALERT_LEDGERS) return null;
+  const minLiveUntil = report.latestLedger + left;
+  return {
+    id: `${tripwire}:DoS.2.M.1:${minLiveUntil}`,
+    tripwire,
+    monitorId: 'DoS.2.M.1',
+    severity: 'high',
+    eventId: null,
+    ledger: report.latestLedger,
+    occurredAt,
+    summary: `an entry expires in ${left} ledgers (under 1 day)`,
+    data: { minLedgersLeft: left, minLiveUntilLedgerSeq: minLiveUntil },
+  };
+}
