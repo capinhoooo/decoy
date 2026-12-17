@@ -127,3 +127,220 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (t: T, i: number) =
 const publicReason = (err: unknown) =>
   err instanceof ContractCallError ? err.message : 'read failed';
 
+export class StellarChain implements ChainReader {
+  private readonly cache: TtlCache;
+  private readonly tripwires = new Map<string, Tripwire>();
+
+  constructor(
+    private readonly soroban: Soroban,
+    private readonly deployments: DeploymentSource,
+    private readonly log: Logger,
+    cacheTtlMs: number,
+    private readonly readDeadlineMs = 10_000,
+    cacheStaleMs = 0,
+  ) {
+    this.cache = new TtlCache(cacheTtlMs, Date.now, 1_000, cacheStaleMs);
+  }
+
+  private tripwire(id: string): Tripwire {
+    let t = this.tripwires.get(id);
+    if (!t) {
+      t = new Tripwire(this.soroban, id);
+      this.tripwires.set(id, t);
+    }
+    return t;
+  }
+
+  /**
+   * Fails the request after the deadline instead of waiting out RPC retries. The
+   * shared load keeps running and warms the cache for the next caller.
+   */
+  private async deadline<T>(load: Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new PublicError(504, 'RPC_TIMEOUT', 'Stellar RPC is slow, try again shortly')),
+        this.readDeadlineMs,
+      );
+    });
+    try {
+      return await Promise.race([load, late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Logs the real cause; clients only ever see a PublicError. */
+  private async guard<T>(what: string, fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (err) {
+      if (err instanceof PublicError) throw err;
+      this.log.error({ err, what }, 'chain read failed');
+      // The contract answered but rejected the call: say which call, not "RPC down".
+      if (err instanceof ContractCallError) {
+        throw new PublicError(502, 'CONTRACT_READ_FAILED', `Tripwire read failed: ${err.message}`);
+      }
+      throw upstreamFailed();
+    }
+  }
+
+  async status(): Promise<StatusView | NotDeployedView> {
+    const d = this.deployments.current();
+    if (!d) return NOT_DEPLOYED;
+    return this.deadline(
+      this.cache.get(`status:${d.tripwireId}`, () =>
+        this.guard('status', async () => {
+          const tw = this.tripwire(d.tripwireId);
+          const [status, pending, config, tagHash, identical, versions, owner, pools, sentinel] =
+            await Promise.all([
+              tw.status(),
+              tw.pending(),
+              tw.config(),
+              tw.tagHash(),
+              tw.identical(),
+              tw.versions(),
+              tw.owner(),
+              tw.fleet(),
+              tw.sentinel(),
+            ]);
+          const ttl = await ttlReport(this.soroban, d.tripwireId, pools, config.tag, sentinel);
+          return {
+            deployed: true as const,
+            tripwire: d.tripwireId,
+            source: d.source,
+            latestLedger: ttl.latestLedger,
+            status,
+            pending,
+            config,
+            tagHash,
+            identical,
+            versions,
+            owner,
+            sentinel,
+            ttl,
+          };
+        }),
+      ),
+    );
+  }
+
+  async fleet(): Promise<FleetView | NotDeployedView> {
+    const d = this.deployments.current();
+    if (!d) return NOT_DEPLOYED;
+    return this.deadline(
+      this.cache.get(`fleet:${d.tripwireId}`, () =>
+        this.guard('fleet', async () => {
+          const tw = this.tripwire(d.tripwireId);
+          const [pools, config, status, tagHash, sentinel, latestLedger] = await Promise.all([
+            tw.fleet(),
+            tw.config(),
+            tw.status(),
+            tw.tagHash(),
+            tw.sentinel(),
+            this.soroban.latestLedger(),
+          ]);
+          const [instances, ttl, versions] = await Promise.all([
+            this.soroban.instances(pools),
+            ttlReport(this.soroban, d.tripwireId, pools, config.tag, sentinel),
+            tw.versions().catch((err: unknown) => {
+              this.log.warn({ err }, 'versions() failed');
+              return null;
+            }),
+          ]);
+
+          const refs = new Map<string, Promise<string | null>>();
+          const resolve = (owner: string, tag: string) => {
+            const k = `${owner}/${tag}`;
+            if (!refs.has(k)) {
+              refs.set(
+                k,
+                this.soroban.resolveRef(owner, tag).catch((err: unknown) => {
+                  this.log.warn({ err, owner, tag }, 'tag resolution failed');
+                  return null;
+                }),
+              );
+            }
+            return refs.get(k) as Promise<string | null>;
+          };
+
+          const views = await mapLimit(pools, 4, async (address, index): Promise<PoolView> => {
+            const inst = instances.get(address) ?? null;
+            const exe = inst?.executable ?? null;
+            const followsTag =
+              exe?.type === 'externalRef' && exe.owner === d.tripwireId && exe.tag === config.tag;
+            const view: PoolView = {
+              address,
+              index,
+              role: index === 0 ? 'decoy' : 'production',
+              executable: exe,
+              followsTag,
+              resolvedHash: null,
+              // versions() reports 0 for a pool that cannot answer.
+              version: versions?.[index] || null,
+              state: null,
+              health: null,
+              checkpoint: null,
+              paused: null,
+              breached: null,
+              liveUntilLedgerSeq: inst?.liveUntilLedgerSeq ?? null,
+              error: inst ? null : 'instance entry not found (archived or missing)',
+            };
+            const [hash, state, health, ckpt, paused, isBreached] = await Promise.allSettled([
+              exe?.type === 'externalRef'
+                ? resolve(exe.owner, exe.tag)
+                : Promise.resolve(exe?.type === 'wasm' ? exe.hash : null),
+              poolState(this.soroban, address),
+              poolHealth(this.soroban, address),
+              tw.checkpoint(address),
+              poolPaused(this.soroban, address),
+              tw.isBreached(address),
+            ]);
+            if (hash.status === 'fulfilled') view.resolvedHash = hash.value;
+            if (state.status === 'fulfilled') view.state = snapView(state.value);
+            if (health.status === 'fulfilled') view.health = healthView(health.value);
+            if (ckpt.status === 'fulfilled') view.checkpoint = healthView(ckpt.value);
+            if (paused.status === 'fulfilled') view.paused = paused.value;
+            if (isBreached.status === 'fulfilled') view.breached = isBreached.value;
+            const failed = [state, health, ckpt, paused, isBreached].find(
+              (r) => r.status === 'rejected',
+            );
+            if (failed?.status === 'rejected') {
+              this.log.warn({ err: failed.reason, pool: address }, 'pool read failed');
+              view.error ??= publicReason(failed.reason);
+            }
+            return view;
+          });
+
+          return {
+            deployed: true as const,
+            tripwire: d.tripwireId,
+            tag: { owner: d.tripwireId, name: config.tag },
+            tagHash,
+            latestLedger,
+            status,
+            sentinel,
+            ttl,
+            pools: views,
+          };
+        }),
+      ),
+    );
+  }
+
+  async commitment(hunter: string, exploit: string, saltHex: string): Promise<CommitmentView> {
+    const d = this.deployments.current();
+    if (!d) throw notDeployed();
+    const key = `commit:${d.tripwireId}:${hunter}:${exploit}:${saltHex}`;
+    return this.deadline(
+      this.cache.get(key, () =>
+        this.guard('commitment', async () => {
+          const tw = this.tripwire(d.tripwireId);
+          const commitment = await tw.commitmentOf(hunter, exploit, saltHex);
+          const committedAt = await tw.committedAt(commitment);
+          return { tripwire: d.tripwireId, commitment, committedAt };
+        }),
+      ),
+    );
+  }
+}
