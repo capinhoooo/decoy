@@ -30,3 +30,70 @@ export interface AppDeps {
   deployments: DeploymentSource;
 }
 
+export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
+  const app = Fastify({
+    // Widened so routes see the plain Fastify logger type, not pino's generic one.
+    loggerInstance: deps.logger as FastifyBaseLogger,
+    trustProxy: deps.config.trustProxy.length ? deps.config.trustProxy : false,
+    // Chain reads give up at 10 s; this bounds anything else that hangs.
+    requestTimeout: 30_000,
+    bodyLimit: 16 * 1024,
+    // Request ids are generated server side; a client header is never trusted.
+    requestIdHeader: false,
+    // Unknown query params are rejected rather than silently dropped.
+    ajv: { customOptions: { removeAdditional: false, allErrors: false } },
+  });
+
+  await app.register(helmet, {
+    // JSON only API: nothing here should ever be framed or render active content.
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+    },
+  });
+  await app.register(cors, {
+    origin: deps.config.corsOrigins,
+    methods: ['GET', 'HEAD', 'OPTIONS'],
+    maxAge: 600,
+  });
+  await app.register(rateLimit, {
+    max: deps.config.rateLimitMax,
+    timeWindow: '1 minute',
+  });
+
+  app.setErrorHandler((error: FastifyError, request, reply) => {
+    if (error instanceof PublicError) {
+      if (error.statusCode >= 500) request.log.warn({ code: error.code }, error.message);
+      return reply
+        .status(error.statusCode)
+        .send({ statusCode: error.statusCode, code: error.code, message: error.message });
+    }
+    const status = error.statusCode ?? 500;
+    if (error.validation || status < 500) {
+      return reply.status(status).send({
+        statusCode: status,
+        code: error.code ?? 'BAD_REQUEST',
+        message: error.message,
+      });
+    }
+    request.log.error({ err: error }, 'unhandled error');
+    return reply
+      .status(500)
+      .send({ statusCode: 500, code: 'INTERNAL', message: 'Internal Server Error' });
+  });
+
+  app.setNotFoundHandler({ preHandler: app.rateLimit() }, (_request, reply) => {
+    reply.status(404).send({ statusCode: 404, code: 'NOT_FOUND', message: 'Route not found' });
+  });
+
+  await app.register(healthRoutes, { db: deps.db, deployments: deps.deployments });
+  await app.register(v1Routes, {
+    prefix: '/v1',
+    chain: deps.chain,
+    events: deps.events,
+    alerts: deps.alerts,
+    deployments: deps.deployments,
+  });
+
+  return app;
+}
