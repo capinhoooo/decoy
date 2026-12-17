@@ -39,3 +39,75 @@ const eventAlert = (
 
 type Reason = { tag?: string; values?: unknown[] };
 
+/**
+ * Event rules for the on-chain monitors. Pure: `now` only feeds the time left to a
+ * patch's eta. Events from other contracts (pools) never alert.
+ */
+export function alertsForEvents(events: DecodedEvent[], now: number): AlertInput[] {
+  const out: AlertInput[] = [];
+  for (const e of events) {
+    if (e.contract !== e.tripwire) continue;
+    const d = e.data;
+    switch (e.kind) {
+      case 'patch_proposed': {
+        const eta = Number(d.eta);
+        const secondsToEta = Number.isFinite(eta) ? eta - Math.floor(now / 1000) : null;
+        out.push(
+          eventAlert(e, 'Tamper.1.M.1', 'high', `patch ${String(d.version)} queued, applies at ${new Date(eta * 1000).toISOString()}`, {
+            hash: d.hash,
+            version: d.version,
+            eta,
+            etaIso: Number.isFinite(eta) ? new Date(eta * 1000).toISOString() : null,
+            secondsToEta,
+            etaPassed: secondsToEta !== null && secondsToEta <= 0,
+          }),
+        );
+        break;
+      }
+      case 'patch_applied':
+        out.push(eventAlert(e, 'Tamper.1.M.2', 'info', `patch ${String(d.version)} applied`, { hash: d.hash, version: d.version }));
+        break;
+      case 'ownership_transfer': {
+        // OpenZeppelin Ownable: live_until_ledger 0 cancels a pending transfer.
+        const cancel = Number(d.live_until_ledger) === 0;
+        out.push(
+          eventAlert(
+            e,
+            'Elevation.1.M.1',
+            'critical',
+            cancel ? 'ownership transfer cancelled' : `ownership transfer to ${String(d.new_owner)} proposed`,
+            { oldOwner: d.old_owner, newOwner: d.new_owner, liveUntilLedger: d.live_until_ledger, cancel },
+          ),
+        );
+        break;
+      }
+      case 'ownership_transfer_completed':
+        out.push(
+          eventAlert(e, 'Elevation.1.M.1', 'critical', `ownership transferred to ${String(d.new_owner)}`, {
+            newOwner: d.new_owner,
+          }),
+        );
+        break;
+      case 'fleet_frozen': {
+        const r = (d.reason ?? {}) as Reason;
+        const who = String(r.values?.[0] ?? '');
+        const claimed = r.tag === 'Claimed';
+        out.push(
+          eventAlert(
+            e,
+            claimed ? 'Info.1.M.1' : 'Tamper.3.M.3',
+            'critical',
+            claimed ? `fleet frozen: bounty claimed by ${who}` : `fleet frozen: breach of pool ${who}`,
+            { reason: claimed ? 'claimed' : 'breach', by: who, frozenHash: d.frozen_hash },
+          ),
+        );
+        break;
+      }
+      case 'decoy_rotated':
+        out.push(eventAlert(e, 'Info.1.M.2', 'info', `decoy rotated to ${String(d.new)}`, { old: d.old, new: d.new }));
+        break;
+    }
+  }
+  return out;
+}
+
