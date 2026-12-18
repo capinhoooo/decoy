@@ -89,3 +89,114 @@ const synth = (n: number, ledger: number): RawEvent[] =>
     ledger,
   }));
 
+describe('events indexer', () => {
+  test('first run starts at the deploy ledger and stops once caught up', async () => {
+    const chain = new FakeChain();
+    const store = new FakeStore();
+    chain.pages = [{ events: live.events.slice(1, 4), cursor: cursorAt(chain.latest) }];
+    await createEventsIndexer({ deployments: deployed(), soroban: chain.soroban, store, sink: quietSink(), log: silent })();
+    expect(chain.requests).toHaveLength(1);
+    expect(chain.requests[0]).toMatchObject({ startLedger: 6_389_372, limit: 200 });
+    expect(store.appended.map((e) => e.kind)).toEqual(['committed', 'committed', 'committed']);
+    expect(store.cursors.get(`events:${TRIPWIRE}`)!.ledger).toBe(chain.latest);
+  });
+
+  test('an empty page that ended its scan window is not "caught up"', async () => {
+    const chain = new FakeChain();
+    const store = new FakeStore();
+    chain.pages = [
+      { events: [], cursor: cursorAt(6_390_000) },
+      { events: [], cursor: cursorAt(6_399_999) },
+      { events: [], cursor: cursorAt(chain.latest) },
+    ];
+    await createEventsIndexer({ deployments: deployed(), soroban: chain.soroban, store, sink: quietSink(), log: silent })();
+    expect(chain.requests).toHaveLength(3);
+    expect(chain.requests[1]).toMatchObject({ cursor: cursorAt(6_390_000) });
+    expect(chain.requests[1]).not.toHaveProperty('startLedger');
+  });
+
+  test('a full page keeps paging even when the cursor is at the tip', async () => {
+    const chain = new FakeChain();
+    const store = new FakeStore();
+    chain.pages = [
+      { events: synth(200, 6_390_100), cursor: cursorAt(chain.latest) },
+      { events: [], cursor: cursorAt(chain.latest) },
+    ];
+    await createEventsIndexer({ deployments: deployed(), soroban: chain.soroban, store, sink: quietSink(), log: silent })();
+    expect(chain.requests).toHaveLength(2);
+    expect(store.appended).toHaveLength(200);
+  });
+
+  test('resumes from its stored cursor', async () => {
+    const chain = new FakeChain();
+    const store = new FakeStore();
+    await store.setCursor(`events:${TRIPWIRE}`, cursorAt(6_395_000), 6_395_000);
+    await createEventsIndexer({ deployments: deployed(), soroban: chain.soroban, store, sink: quietSink(), log: silent })();
+    expect(chain.requests[0]).toEqual({
+      filters: [{ type: 'contract', contractIds: [TRIPWIRE] }],
+      cursor: cursorAt(6_395_000),
+      limit: 200,
+    });
+  });
+
+  test('a fleet change rewinds to that ledger, then the rescan passes without looping', async () => {
+    const chain = new FakeChain();
+    const store = new FakeStore();
+    const deployedEv = live.events[0]!;
+    const pools = SPEC.parseEvent(
+      deployedEv.topic.map((t) => xdr.ScVal.fromXDR(t, 'base64')),
+      xdr.ScVal.fromXDR(deployedEv.value, 'base64'),
+    )!.data.pools as string[];
+    const run = createEventsIndexer({ deployments: deployed(), soroban: chain.soroban, store, sink: quietSink(), log: silent });
+
+    // Tick 1: the fleet was read before deploy_fleet, so the new pools are not in the filters.
+    chain.pages = [{ events: live.events.slice(0, 3), cursor: cursorAt(chain.latest) }];
+    await run();
+    expect(chain.requests).toHaveLength(1);
+    const after1 = store.cursors.get(`events:${TRIPWIRE}`)!;
+    expect(after1.value).toBe(cursorBefore(deployedEv.ledger));
+    expect(cursorLedger(after1.value)).toBe(deployedEv.ledger - 1);
+
+    // Tick 2: the fleet is refetched, the filters cover the pools, and the same events pass.
+    chain.fleet = pools;
+    chain.pages = [{ events: live.events.slice(0, 3), cursor: cursorAt(chain.latest) }];
+    await run();
+    expect(chain.requests).toHaveLength(2);
+    expect(chain.requests[1]).toMatchObject({ cursor: cursorBefore(deployedEv.ledger) });
+    const ids = (chain.requests[1]!.filters as { contractIds: string[] }[]).flatMap((f) => f.contractIds);
+    expect(ids).toEqual([TRIPWIRE, ...pools]);
+    expect(store.cursors.get(`events:${TRIPWIRE}`)!.ledger).toBe(chain.latest);
+  });
+
+  test('a redeploy switches cursor and start ledger to the new tripwire', async () => {
+    const chain = new FakeChain();
+    const store = new FakeStore();
+    const deployments = deployed();
+    const run = createEventsIndexer({ deployments, soroban: chain.soroban, store, sink: quietSink(), log: silent });
+    await run();
+    const next = contractId(42);
+    deployments.deployment = { tripwireId: next, deployLedger: 6_399_000, source: 'proofs' } satisfies Deployment;
+    await run();
+    expect(chain.requests[1]).toMatchObject({ startLedger: 6_399_000 });
+    expect((chain.requests[1]!.filters as { contractIds: string[] }[])[0]!.contractIds).toEqual([next]);
+    const keys = [...store.cursors.keys()];
+    expect(keys.filter((k) => k.startsWith('events:')).sort()).toEqual([`events:${next}`, `events:${TRIPWIRE}`].sort());
+    // The tag-hash baseline is per tripwire too, so a redeploy never compares across fleets.
+    expect(keys.filter((k) => k.startsWith('taghash:')).sort()).toEqual([`taghash:${next}`, `taghash:${TRIPWIRE}`].sort());
+  });
+});
+
+const u256 = (v: bigint) => nativeToScVal(v, { type: 'u256' });
+const health = (num: bigint, den: bigint) => xdr.ScVal.scvVec([u256(num), u256(den)]);
+const armed = () => xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Armed')]);
+const addrOf = (args: xdr.ScVal[]) => scValToNative(args[0]!) as string;
+
+function keeperKey(): { key: KeeperKey; calls: () => number } {
+  let n = 0;
+  const signer = { keypair: null, ensureFunds: async () => {} } as unknown as TxSigner;
+  return {
+    key: { get: async () => (n++, signer) } as unknown as KeeperKey,
+    calls: () => n,
+  };
+}
+
