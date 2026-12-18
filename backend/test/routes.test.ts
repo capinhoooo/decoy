@@ -277,3 +277,64 @@ describe('GET /v1/commitment', () => {
   });
 });
 
+describe('GET /v1/errors', () => {
+  test('serves both error maps, keyed by contract since codes overlap', async () => {
+    ({ app } = await makeApp());
+    const res = await app.inject({ method: 'GET', url: '/v1/errors' });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    expect(body.tripwire['5']).toBe('GreedyExploit');
+    expect(body.tripwire['2203']).toBe('TransferExpired');
+    expect(body.tripwire['18']).toBe('NotFirstCommit');
+    expect(body.tripwire['19']).toBe('NotWasmExploit');
+    expect(body.tripwire['16']).toBeUndefined();
+    expect(body.pool['1000']).toBe('EnforcedPause');
+    expect(body.pool['2']).toBe('Slippage');
+    expect(body.pool['1']).toBeUndefined();
+  });
+});
+
+describe('HTTP hardening', () => {
+  test('unknown routes return a JSON 404', async () => {
+    ({ app } = await makeApp());
+    const res = await app.inject({ method: 'GET', url: '/example' });
+    expect(res.statusCode).toBe(404);
+    expect(res.json().code).toBe('NOT_FOUND');
+  });
+
+  test('CORS allows only configured origins', async () => {
+    ({ app } = await makeApp());
+    const ok = await app.inject({
+      method: 'GET',
+      url: '/v1/status',
+      headers: { origin: 'http://localhost:3200' },
+    });
+    expect(ok.headers['access-control-allow-origin']).toBe('http://localhost:3200');
+    const evil = await app.inject({
+      method: 'GET',
+      url: '/v1/status',
+      headers: { origin: 'https://evil.example' },
+    });
+    expect(evil.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  test('security headers are set', async () => {
+    ({ app } = await makeApp());
+    const res = await app.inject({ method: 'GET', url: '/health' });
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['content-security-policy']).toContain("default-src 'none'");
+  });
+
+  test('rate limit returns 429', async () => {
+    ({ app } = await makeApp({ config: { rateLimitMax: 2 } }));
+    const codes: number[] = [];
+    for (let i = 0; i < 3; i++) codes.push((await app.inject({ method: 'GET', url: '/v1/status' })).statusCode);
+    expect(codes).toEqual([200, 200, 429]);
+  });
+
+  test('write methods are not routed', async () => {
+    ({ app } = await makeApp());
+    const res = await app.inject({ method: 'POST', url: '/v1/status', payload: {} });
+    expect(res.statusCode).toBe(404);
+  });
+});
