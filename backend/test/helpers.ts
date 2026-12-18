@@ -97,3 +97,69 @@ export const testConfig: AppConfig = {
   isTestnet: true,
 };
 
+export async function makeApp(overrides: {
+  chain?: FakeChain;
+  events?: FakeEvents;
+  deployments?: FakeDeployments;
+  config?: Partial<AppConfig>;
+} = {}) {
+  const chain = overrides.chain ?? new FakeChain();
+  const events = overrides.events ?? new FakeEvents();
+  const deployments = overrides.deployments ?? new FakeDeployments();
+  const app: FastifyInstance = await buildApp({
+    config: { ...testConfig, ...overrides.config },
+    logger: createLogger('silent'),
+    chain,
+    events,
+    alerts: events,
+    db: events,
+    deployments,
+  });
+  await app.ready();
+  return { app, chain, events, deployments };
+}
+
+/** pino logger that keeps every line, for asserting on alerts. */
+export function capturingLogger() {
+  const lines: Record<string, unknown>[] = [];
+  const stream = { write: (s: string) => void lines.push(JSON.parse(s)) };
+  return { log: pino({ level: 'debug' }, stream), lines };
+}
+
+/** In-memory WorkerStore with the same idempotency as the Postgres primary keys. */
+export class FakeStore implements WorkerStore {
+  cursors = new Map<string, { value: string; ledger: number; updatedAt: Date }>();
+  appended: DecodedEvent[] = [];
+  events = new Map<string, DecodedEvent>();
+  alerts = new Map<string, AlertInput>();
+  async cursor(id: string) {
+    return this.cursors.get(id) ?? null;
+  }
+  async setCursor(id: string, value: string, ledger: number) {
+    this.cursors.set(id, { value, ledger, updatedAt: new Date() });
+  }
+  async append(events: DecodedEvent[], cursorId: string, cursor: string, ledger: number, alerts: AlertInput[] = []) {
+    this.appended.push(...events);
+    for (const e of events) if (!this.events.has(`${e.tripwire}|${e.id}`)) this.events.set(`${e.tripwire}|${e.id}`, e);
+    const fresh = await this.recordAlerts(alerts);
+    await this.setCursor(cursorId, cursor, ledger);
+    return fresh;
+  }
+  async recordAlerts(alerts: AlertInput[]) {
+    const fresh = alerts.filter((a) => !this.alerts.has(a.id));
+    for (const a of fresh) this.alerts.set(a.id, a);
+    return fresh;
+  }
+  async countEvents(tripwire: string, kinds: string[], from: number, to: number) {
+    return [...this.events.values()].filter(
+      (e) => e.tripwire === tripwire && kinds.includes(e.kind) && e.ledger > from && e.ledger <= to,
+    ).length;
+  }
+  async eventsOf(tripwire: string, limit: number) {
+    return [...this.events.values()]
+      .filter((e) => e.tripwire === tripwire)
+      .sort((a, b) => (a.id < b.id ? -1 : 1))
+      .slice(0, limit);
+  }
+}
+
