@@ -247,3 +247,87 @@ describe('keeper worker', () => {
   });
 });
 
+describe('keepalive worker', () => {
+  // config() is not faked, so these also cover the "TTL read failed, decide on schedule" path.
+  test('bumps when never bumped and records it', async () => {
+    const chain = new FakeChain();
+    const store = new FakeStore();
+    const { key } = keeperKey();
+    await createKeepalive({ deployments: deployed(), soroban: chain.soroban, key, store, intervalSec: 21_600, sink: quietSink(), log: silent })();
+    expect(chain.submits.map((s) => s.method)).toEqual(['bump']);
+    expect(store.cursors.get(`keepalive:${TRIPWIRE}`)?.value).toBe('ab'.repeat(32));
+  });
+
+  test('does not pay for a bump inside the interval', async () => {
+    const chain = new FakeChain();
+    const store = new FakeStore();
+    await store.setCursor(`keepalive:${TRIPWIRE}`, 'x', 1);
+    const { key, calls } = keeperKey();
+    await createKeepalive({ deployments: deployed(), soroban: chain.soroban, key, store, intervalSec: 21_600, sink: quietSink(), log: silent })();
+    expect(chain.submits).toEqual([]);
+    expect(calls()).toBe(0);
+  });
+
+  test('a failed bump logs a KEEPALIVE_FAILED alert, counts failures and records nothing', async () => {
+    const chain = new FakeChain();
+    chain.failSubmit = new Error('rpc down');
+    const store = new FakeStore();
+    const { log, lines } = capturingLogger();
+    const { key } = keeperKey();
+    const run = createKeepalive({ deployments: deployed(), soroban: chain.soroban, key, store, intervalSec: 21_600, sink: quietSink(), log });
+    await run();
+    await run();
+    const alerts = lines.filter((l) => l.alert === 'KEEPALIVE_FAILED');
+    expect(alerts.map((l) => l.consecutiveFailures)).toEqual([1, 2]);
+    expect(alerts.every((l) => l.level === 50)).toBe(true);
+    expect(store.cursors.has(`keepalive:${TRIPWIRE}`)).toBe(false);
+  });
+});
+
+describe('Job', () => {
+  test('skips a tick while the previous run is active', async () => {
+    let runs = 0;
+    let release!: () => void;
+    const job = new Job('t', 60_000, () => (runs++, new Promise<void>((r) => (release = r))), silent);
+    const first = job.tick();
+    await job.tick();
+    expect(runs).toBe(1);
+    release();
+    await first;
+    const third = job.tick();
+    expect(runs).toBe(2);
+    release();
+    await third;
+  });
+
+  test('a failing run is logged and the next tick still runs', async () => {
+    let runs = 0;
+    const { log, lines } = capturingLogger();
+    const job = new Job('t', 60_000, async () => {
+      runs++;
+      throw new Error('boom');
+    }, log);
+    await job.tick();
+    await job.tick();
+    expect(runs).toBe(2);
+    expect(lines.filter((l) => l.msg === 'job failed')).toHaveLength(2);
+  });
+
+  test('stop waits for the in-flight run', async () => {
+    let done = false;
+    const job = new Job('t', 60_000, async () => {
+      await new Promise((r) => setTimeout(r, 30));
+      done = true;
+    }, silent);
+    job.start();
+    await job.stop();
+    expect(done).toBe(true);
+  });
+});
+
+describe('deployment source fake', () => {
+  test('is a DeploymentSource', () => {
+    const d: DeploymentSource = deployed();
+    expect(d.current()?.tripwireId).toBe(TRIPWIRE);
+  });
+});
