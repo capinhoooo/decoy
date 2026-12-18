@@ -67,3 +67,76 @@ async function withRpcFallback<T>(
   }
 }
 
+function deployed<T extends { deployed: boolean }>(
+  v: T | NotDeployed,
+): Exclude<T, NotDeployed> {
+  if (!v.deployed) throw new ApiError(404, 'No tripwire is deployed')
+  return v as Exclude<T, NotDeployed>
+}
+
+export const fetchStatus = (): Promise<Sourced<StatusView>> =>
+  withRpcFallback(
+    async () => deployed(await get<StatusView | NotDeployed>('/v1/status')),
+    async () => (await import('@/lib/rpc')).readStatus(),
+  )
+
+export const fetchFleet = (): Promise<Sourced<FleetView>> =>
+  withRpcFallback(
+    async () => deployed(await get<FleetView | NotDeployed>('/v1/fleet')),
+    async () => (await import('@/lib/rpc')).readFleet(),
+  )
+
+export async function fetchProofs(): Promise<Proofs> {
+  try {
+    return await get<Proofs>('/v1/proofs')
+  } catch (e) {
+    if (!isOffline(e)) throw e
+    return staticProofs
+  }
+}
+
+export async function fetchEvents(
+  limit = 20,
+): Promise<Array<ChainEvent> | null> {
+  try {
+    const r = await get<{ events: Array<ChainEvent> }>('/v1/events', {
+      limit: String(limit),
+    })
+    return r.events
+  } catch (e) {
+    if (!isOffline(e)) throw e
+    return null
+  }
+}
+
+export const fetchCommitment = (
+  hunter: string,
+  exploit: string,
+  salt: string,
+) =>
+  withRpcFallback(
+    () => get<CommitmentView>('/v1/commitment', { hunter, exploit, salt }),
+    async () =>
+      (await import('@/lib/rpc')).readCommitment(hunter, exploit, salt),
+  )
+
+export async function fetchAlerts(limit = 20): Promise<Array<Alert> | null> {
+  try {
+    const r = await get<{ alerts: Array<Alert> }>('/v1/alerts', {
+      limit: String(limit),
+    })
+    return r.alerts
+  } catch (e) {
+    if (!isOffline(e)) throw e
+    return null
+  }
+}
+
+export async function fetchErrors(): Promise<ErrorMap> {
+  try {
+    return await get<ErrorMap>('/v1/errors')
+  } catch (e) {
+    if (!isOffline(e)) throw e
+    return localErrorMap
+  }
+}
