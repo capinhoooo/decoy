@@ -200,3 +200,50 @@ function keeperKey(): { key: KeeperKey; calls: () => number } {
   };
 }
 
+describe('keeper worker', () => {
+  const [A, B, C] = [contractId(11), contractId(12), contractId(13)];
+
+  function fleetChain(breached: string[], healthOf: Record<string, [bigint, bigint]>) {
+    const chain = new FakeChain();
+    chain.fleet = [A, B, C];
+    chain.reads = {
+      status: armed,
+      is_breached: (args) => xdr.ScVal.scvBool(breached.includes(addrOf(args))),
+      checkpoint: () => health(100n, 100n),
+      decoy_health: () => health(100n, 100n),
+    };
+    const simulate = chain.simulate.bind(chain);
+    chain.simulate = async (id, method, args = []) =>
+      method === 'decoy_health' && healthOf[id] ? health(...healthOf[id]!) : simulate(id, method, args);
+    return chain;
+  }
+
+  test('a breached pool is tripped once and nothing is poked', async () => {
+    const chain = fleetChain([B, C], { [A]: [200n, 100n] });
+    const { key } = keeperKey();
+    await createKeeper({ deployments: deployed(), soroban: chain.soroban, key, log: silent })();
+    expect(chain.submits).toEqual([{ method: 'trip_breach', args: [B] }]);
+  });
+
+  test('only pools whose value per share rose are poked', async () => {
+    const chain = fleetChain([], { [C]: [101n, 100n] });
+    const { key } = keeperKey();
+    await createKeeper({ deployments: deployed(), soroban: chain.soroban, key, log: silent })();
+    expect(chain.submits).toEqual([{ method: 'poke', args: [C] }]);
+  });
+
+  test('a frozen fleet sends nothing and never touches the key', async () => {
+    const chain = fleetChain([B], {});
+    chain.reads.status = () =>
+      xdr.ScVal.scvVec([
+        xdr.ScVal.scvSymbol('Frozen'),
+        xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Breach'), new Address(B).toScVal()]),
+        nativeToScVal(5, { type: 'u32' }),
+      ]);
+    const { key, calls } = keeperKey();
+    await createKeeper({ deployments: deployed(), soroban: chain.soroban, key, log: silent })();
+    expect(chain.submits).toEqual([]);
+    expect(calls()).toBe(0);
+  });
+});
+
