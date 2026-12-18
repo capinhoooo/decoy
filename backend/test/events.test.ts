@@ -84,3 +84,49 @@ describe('decodeEvent on the current deployment', () => {
   });
 });
 
+describe('current tripwire spec', () => {
+  const spec = new contract.Spec(current.spec);
+  test.each([
+    'FleetDeployed',
+    'DecoyRotated',
+    'Committed',
+    'Claimed',
+    'FleetFrozen',
+    'PatchProposed',
+    'PatchCancelled',
+    'PatchApplied',
+    'OwnershipTransfer',
+    'OwnershipTransferCompleted',
+  ])('declares %s so the indexer can decode it', (name) => {
+    expect(spec.eventTopicFilter(name).length).toBeGreaterThan(0);
+  });
+});
+
+describe('getEvents limits', () => {
+  test('contract ids are chunked by 5 per filter', () => {
+    const ids = Array.from({ length: 17 }, (_, i) => contractId(i + 1));
+    const filters = buildFilters(ids);
+    expect(filters.map((f) => f.contractIds!.length)).toEqual([5, 5, 5, 2]);
+    expect(filters.flatMap((f) => f.contractIds)).toEqual(ids);
+  });
+
+  test('cursor ledger comes from the TOID (values observed on testnet)', () => {
+    expect(cursorLedger('0026954853972443135-4294967295')).toBe(6275915);
+    expect(cursorLedger(spike.events[1]!.id)).toBe(6383667);
+    expect(() => cursorLedger('garbage')).toThrow();
+  });
+
+  test('resumes from a cursor still inside retention', () => {
+    expect(resumePoint({ value: 'c1', ledger: 500 }, 400, 100)).toEqual({ cursor: 'c1' });
+  });
+
+  test('falls back to the deploy ledger when there is no cursor', () => {
+    expect(resumePoint(null, 400, 450)).toEqual({ startLedger: 450, gap: false });
+  });
+
+  test('flags a gap when the cursor or deploy ledger fell out of retention', () => {
+    expect(resumePoint({ value: 'old', ledger: 100 }, 400, 50)).toEqual({ startLedger: 400, gap: true });
+    expect(resumePoint(null, 400, 50)).toEqual({ startLedger: 400, gap: true });
+    expect(resumePoint(null, 400, null)).toEqual({ startLedger: 400, gap: false });
+  });
+});
