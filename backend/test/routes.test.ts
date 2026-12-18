@@ -219,3 +219,61 @@ describe('GET /v1/events', () => {
   });
 });
 
+describe('GET /v1/proofs', () => {
+  test('404 when the proofs file is absent', async () => {
+    ({ app } = await makeApp());
+    const res = await app.inject({ method: 'GET', url: '/v1/proofs' });
+    expect(res.statusCode).toBe(404);
+    expect(res.json().code).toBe('NOT_DEPLOYED');
+  });
+
+  test('serves the file content', async () => {
+    ({ app } = await makeApp({ deployments: deployed() }));
+    const res = await app.inject({ method: 'GET', url: '/v1/proofs' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ contracts: { tripwire: TRIPWIRE } });
+  });
+});
+
+describe('GET /v1/commitment', () => {
+  const url = (q: Record<string, string>) => `/v1/commitment?${new URLSearchParams(q)}`;
+
+  test('passes validated, lower cased input to the chain', async () => {
+    const chain = new FakeChain();
+    ({ app } = await makeApp({ chain, deployments: deployed() }));
+    const res = await app.inject({
+      method: 'GET',
+      url: url({ hunter: HUNTER, exploit: DECOY, salt: SALT.toUpperCase() }),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ tripwire: TRIPWIRE, commitment: 'ab'.repeat(32), committedAt: 42 });
+    expect(chain.commitmentCalls).toEqual([[HUNTER, DECOY, SALT]]);
+  });
+
+  const badChecksum = HUNTER.slice(0, -1) + (HUNTER.endsWith('A') ? 'B' : 'A');
+  test.each([
+    ['missing salt', { hunter: HUNTER, exploit: DECOY }],
+    ['short salt', { hunter: HUNTER, exploit: DECOY, salt: 'ab' }],
+    ['non hex salt', { hunter: HUNTER, exploit: DECOY, salt: 'zz'.repeat(32) }],
+    ['hunter with a bad checksum', { hunter: badChecksum, exploit: DECOY, salt: SALT }],
+    ['account as exploit', { hunter: HUNTER, exploit: HUNTER, salt: SALT }],
+    ['secret seed as hunter', { hunter: 'S' + HUNTER.slice(1), exploit: DECOY, salt: SALT }],
+    ['extra parameter', { hunter: HUNTER, exploit: DECOY, salt: SALT, x: '1' }],
+  ])('rejects %s with 400 before touching the chain', async (_name, q) => {
+    const chain = new FakeChain();
+    ({ app } = await makeApp({ chain, deployments: deployed() }));
+    const res = await app.inject({ method: 'GET', url: url(q as Record<string, string>) });
+    expect(res.statusCode).toBe(400);
+    expect(chain.commitmentCalls).toEqual([]);
+  });
+
+  test('503 with a clear message when not deployed', async () => {
+    const chain = new FakeChain();
+    chain.failWith = new PublicError(503, 'NOT_DEPLOYED', 'Tripwire is not deployed');
+    ({ app } = await makeApp({ chain }));
+    const res = await app.inject({ method: 'GET', url: url({ hunter: HUNTER, exploit: DECOY, salt: SALT }) });
+    expect(res.statusCode).toBe(503);
+    expect(res.json().code).toBe('NOT_DEPLOYED');
+  });
+});
+
