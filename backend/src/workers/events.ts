@@ -73,3 +73,105 @@ interface EventsDeps {
   now?: () => number;
 }
 
+export function createEventsIndexer({ deployments, soroban, store, sink, log, now = Date.now }: EventsDeps) {
+  let fleet: { tripwire: string; ids: string[]; at: number } | null = null;
+  const backfilled = new Set<string>();
+
+  /** Events indexed before alerting existed (or before a crash) get their alerts once. */
+  const backfill = async (tripwire: string) => {
+    if (backfilled.has(tripwire)) return;
+    const events = await store.eventsOf(tripwire, BACKFILL_LIMIT);
+    sink.deliver(await store.recordAlerts(alertsForEvents(events, now())));
+    backfilled.add(tripwire);
+  };
+
+  /**
+   * Repudiate.1.M.1. Runs only once the indexer has passed the ledger of the
+   * read, so any fleet_frozen or patch_applied that explains a change is stored.
+   */
+  const checkTag = async (tripwire: string, read: TagRead) => {
+    const id = `taghash:${tripwire}`;
+    const prev = await store.cursor(id);
+    if (prev) {
+      const before: TagRead = { hash: prev.value || null, ledger: prev.ledger };
+      if (read.ledger <= before.ledger) return;
+      const explaining =
+        before.hash === read.hash ? 0 : await store.countEvents(tripwire, TAG_SETTERS, before.ledger, read.ledger);
+      const alert = tagChangeAlert(tripwire, before, read, explaining, new Date(now()));
+      if (alert) sink.deliver(await store.recordAlerts([alert]));
+    }
+    await store.setCursor(id, read.hash ?? '', read.ledger);
+  };
+
+  const contractIds = async (tripwireId: string) => {
+    if (!fleet || fleet.tripwire !== tripwireId || Date.now() - fleet.at > FLEET_TTL_MS) {
+      const pools = await new Tripwire(soroban, tripwireId).fleet();
+      fleet = { tripwire: tripwireId, ids: [tripwireId, ...pools], at: Date.now() };
+    }
+    return fleet.ids;
+  };
+
+  return async (): Promise<void> => {
+    const d = deployments.current();
+    if (!d) return;
+    const cursorId = `events:${d.tripwireId}`;
+    const ids = await contractIds(d.tripwireId);
+    let filters = buildFilters(ids);
+    if (filters.length > MAX_FILTERS) {
+      log.warn({ contracts: ids.length }, 'events: more contracts than one getEvents call allows');
+      filters = filters.slice(0, MAX_FILTERS);
+    }
+    const spec = await soroban.spec(d.tripwireId);
+    await backfill(d.tripwireId);
+    // One cheap read per tick, taken before paging so the indexer passes its ledger.
+    const tag = await new Tripwire(soroban, d.tripwireId).tagHashAt().catch((err: unknown) => {
+      log.warn({ err }, 'events: tag_hash read failed, skipping Repudiate.1.M.1 this tick');
+      return null;
+    });
+    let indexedTo = -1;
+
+    const [row, health] = await Promise.all([
+      store.cursor(cursorId),
+      withRetry(() => soroban.server.getHealth()),
+    ]);
+    const from = resumePoint(row, health.oldestLedger, d.deployLedger);
+    if ('gap' in from && from.gap) {
+      log.warn(
+        { tripwire: d.tripwireId, cursorLedger: row?.ledger, oldestLedger: health.oldestLedger },
+        'events: resume point is outside RPC retention, older events are not cached',
+      );
+    }
+
+    let req: rpc.Api.GetEventsRequest =
+      'cursor' in from
+        ? { filters, cursor: from.cursor, limit: PAGE }
+        : { filters, startLedger: from.startLedger, limit: PAGE };
+
+    for (let page = 0; page < MAX_PAGES_PER_TICK; page++) {
+      const res = await withRetry(() => soroban.server.getEvents(req));
+      const decoded = res.events.map((e) => decodeEvent(rawEventFrom(e), d.tripwireId, spec));
+      // A new member's events may sit later in this page or ledger, outside today's
+      // filters. Rewind to the start of that ledger and let the next run refetch the
+      // fleet; it then sees the member and passes, so this cannot loop.
+      const change = decoded.find((e) => addedMembers(e).some((a) => !ids.includes(a)));
+      const alerts = alertsForEvents(decoded, now());
+      if (change) {
+        sink.deliver(await store.append(decoded, cursorId, cursorBefore(change.ledger), change.ledger - 1, alerts));
+        fleet = null;
+        log.info({ ledger: change.ledger, kind: change.kind }, 'events: fleet changed, rescanning with new filters');
+        break;
+      }
+      const ledger = cursorLedger(res.cursor);
+      sink.deliver(await store.append(decoded, cursorId, res.cursor, ledger, alerts));
+      indexedTo = ledger;
+      if (decoded.length) {
+        log.info({ count: decoded.length, kinds: [...new Set(decoded.map((e) => e.kind))] }, 'events: indexed');
+      }
+      if (decoded.some((e) => MEMBERSHIP_EVENTS.has(e.kind))) fleet = null;
+      // An empty page does not mean caught up: the scan window may have ended first.
+      if (res.events.length < PAGE && ledger >= res.latestLedger) break;
+      req = { filters, cursor: res.cursor, limit: PAGE };
+    }
+    if (tag && indexedTo >= tag.ledger) await checkTag(d.tripwireId, tag);
+  };
+}
