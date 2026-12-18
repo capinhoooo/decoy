@@ -77,3 +77,106 @@ function setup() {
   return { fake, soroban, signer, funded, bump };
 }
 
+describe('Soroban.submit', () => {
+  test('happy path: funds first, sends seq+1, reports the fee', async () => {
+    const { fake, funded, bump } = setup();
+    const res = await bump();
+    expect(res).toMatchObject({ ledger: 101, feeStroops: '5100', feeBumped: false });
+    expect(fake.sentSeqs).toEqual([1001n]);
+    expect(funded).toEqual([5_100n]);
+    expect(fake.log).toEqual(['getAccount 1000', 'ensureFunds', 'send PENDING', 'poll SUCCESS']);
+  });
+
+  test('concurrent writes are serialized: each reads the account after the last one landed', async () => {
+    const { fake, bump } = setup();
+    await Promise.all([bump(), bump(), bump()]);
+    expect(fake.sentSeqs).toEqual([1001n, 1002n, 1003n]);
+    expect(fake.log.filter((l) => l.startsWith('getAccount'))).toEqual([
+      'getAccount 1000',
+      'getAccount 1001',
+      'getAccount 1002',
+    ]);
+  });
+
+  test('a failed write does not wedge the queue', async () => {
+    const { fake, bump } = setup();
+    fake.sends = ['ERROR'];
+    const results = await Promise.allSettled([bump(), bump()]);
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'fulfilled']);
+  });
+
+  test('TRY_AGAIN_LATER resends the same signed envelope', async () => {
+    const { fake, bump } = setup();
+    fake.sends = ['TRY_AGAIN_LATER', 'TRY_AGAIN_LATER', 'PENDING'];
+    await bump();
+    expect(fake.log.filter((l) => l.startsWith('send'))).toEqual([
+      'send TRY_AGAIN_LATER',
+      'send TRY_AGAIN_LATER',
+      'send PENDING',
+    ]);
+    expect(new Set(fake.sentSeqs)).toEqual(new Set([1001n]));
+  });
+
+  test('DUPLICATE is treated as in flight and polled by hash', async () => {
+    const { fake, bump } = setup();
+    fake.sends = ['DUPLICATE'];
+    await expect(bump()).resolves.toMatchObject({ ledger: 101 });
+  });
+
+  test('persistent TRY_AGAIN_LATER and ERROR reject with a ContractCallError', async () => {
+    const a = setup();
+    a.fake.sends = ['TRY_AGAIN_LATER', 'TRY_AGAIN_LATER', 'TRY_AGAIN_LATER', 'TRY_AGAIN_LATER'];
+    await expect(a.bump()).rejects.toBeInstanceOf(ContractCallError);
+    const b = setup();
+    b.fake.sends = ['ERROR'];
+    await expect(b.bump()).rejects.toThrow('send ERROR');
+  });
+
+  test('NOT_FOUND after polling past the time bound is a failure', async () => {
+    const { fake, bump } = setup();
+    fake.polls = ['NOT_FOUND'];
+    await expect(bump()).rejects.toThrow('time bound has passed');
+  });
+
+  test('FAILED on chain rejects', async () => {
+    const { fake, bump } = setup();
+    fake.polls = ['FAILED'];
+    await expect(bump()).rejects.toThrow('failed');
+  });
+
+  test('a simulation error names the contract error and sends nothing', async () => {
+    const { fake, bump } = setup();
+    fake.sim = { _parsed: true, id: '1', latestLedger: 100, events: [], error: 'HostError: Error(Contract, #7)' };
+    const err = await bump().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ContractCallError);
+    expect((err as ContractCallError).contractError).toBe('NoBreach');
+    expect(fake.sentSeqs).toEqual([]);
+  });
+
+  test('a simulation that needs a restore is refused before funding', async () => {
+    const { fake, funded, bump } = setup();
+    fake.sim = { ...okSim(), restorePreamble: { minResourceFee: '1', transactionData: new SorobanDataBuilder() } };
+    await expect(bump()).rejects.toThrow('restore');
+    expect(funded).toEqual([]);
+  });
+
+  test('the tx time bound starts after a slow top-up', async () => {
+    const { fake, signer, soroban } = setup();
+    let fundedAt = 0;
+    signer.ensureFunds = async () => {
+      await new Promise((r) => setTimeout(r, 1_100));
+      fundedAt = Math.floor(Date.now() / 1000);
+    };
+    await soroban.submit(signer, TRIPWIRE, 'bump', []);
+    const maxTime = Number((fake.latestSent as Transaction).timeBounds!.maxTime);
+    expect(maxTime).toBeGreaterThanOrEqual(fundedAt + 29);
+  });
+
+  test('a fee above uint32 goes out as a fee bump', async () => {
+    const { fake, bump } = setup();
+    fake.sim = okSim(5_000_000_000);
+    await expect(bump()).resolves.toMatchObject({ feeBumped: true, feeStroops: '5000000200' });
+    expect(fake.latestSent).toBeInstanceOf(FeeBumpTransaction);
+    expect(fake.sentSeqs).toEqual([1001n]);
+  });
+});
