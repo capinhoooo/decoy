@@ -382,3 +382,52 @@ describe('indexer alerting', () => {
   });
 });
 
+describe('GET /v1/alerts', () => {
+  let app: FastifyInstance | null = null;
+  afterEach(async () => {
+    await app?.close();
+    app = null;
+  });
+
+  const seeded = () => {
+    const events = new FakeEvents();
+    alertsForEvents(decoded, NOW).forEach((a, i) =>
+      events.alertRows.push({
+        tripwire: TW,
+        id: a.id,
+        monitorId: a.monitorId,
+        severity: a.severity,
+        eventId: a.eventId,
+        ledger: a.ledger + i * 0,
+        data: { summary: a.summary },
+        createdAt: new Date(NOW).toISOString(),
+      }),
+    );
+    events.alertRows.push({ ...events.alertRows[0]!, tripwire: contractId(77), id: `${contractId(77)}:Info.1.M.1:x` });
+    return events;
+  };
+  const deployed = () => new FakeDeployments({ tripwireId: TW, deployLedger: 1, source: 'proofs' });
+
+  test('lists the current tripwire newest first and pages with before', async () => {
+    ({ app } = await makeApp({ events: seeded(), deployments: deployed() }));
+    const first = (await app.inject({ method: 'GET', url: '/v1/alerts?limit=2' })).json();
+    expect(first.tripwire).toBe(TW);
+    expect(first.alerts.map((a: { monitorId: string }) => a.monitorId)).toEqual(['Info.1.M.2', 'Tamper.1.M.2']);
+    const second = (await app.inject({ method: 'GET', url: `/v1/alerts?limit=10&before=${encodeURIComponent(first.next)}` })).json();
+    expect(second.alerts.map((a: { monitorId: string }) => a.monitorId)).toEqual(['Tamper.1.M.1', 'Tamper.1.M.1', 'Info.1.M.1']);
+    expect(second.next).toBeNull();
+  });
+
+  test('not deployed returns an empty list', async () => {
+    ({ app } = await makeApp());
+    expect((await app.inject({ method: 'GET', url: '/v1/alerts' })).json()).toEqual({ deployed: false, tripwire: null, alerts: [], next: null });
+  });
+
+  test.each(['/v1/alerts?limit=0', '/v1/alerts?limit=101', '/v1/alerts?before=nope', "/v1/alerts?before=x'%20OR%201=1", '/v1/alerts?severity=critical'])(
+    'rejects %s with 400',
+    async (url) => {
+      ({ app } = await makeApp({ deployments: deployed() }));
+      expect((await app.inject({ method: 'GET', url })).statusCode).toBe(400);
+    },
+  );
+});
