@@ -304,3 +304,81 @@ function chainFake() {
   return { state, soroban: fake as unknown as Soroban };
 }
 
+describe('indexer alerting', () => {
+  const deployments = () => new FakeDeployments({ tripwireId: TW, deployLedger: 6_389_372, source: 'proofs' });
+
+  test('each event alerts once across rescans, rewinds and restarts', async () => {
+    const store = new FakeStore();
+    const { log, lines } = capturingLogger();
+    const sink = new AlertSink(log, null);
+    const { state, soroban } = chainFake();
+    const run = createEventsIndexer({ deployments: deployments(), soroban, store, sink, log });
+
+    state.pages = [{ events: live.events, cursor: cursorBefore(state.latest + 1) }];
+    await run();
+    // The fleet() fake is empty, so fleet_deployed rewound the cursor; the next run rescans the same ledgers.
+    state.pages = [{ events: live.events, cursor: cursorBefore(state.latest + 1) }];
+    await run();
+    // A restart: new process, same database.
+    const restarted = createEventsIndexer({ deployments: deployments(), soroban, store, sink, log });
+    state.pages = [{ events: live.events, cursor: cursorBefore(state.latest + 1) }];
+    await restarted();
+
+    const fired = lines.filter((l) => typeof l.alert === 'string').map((l) => l.alert);
+    expect(fired).toEqual(['Info.1.M.1', 'Tamper.1.M.1', 'Tamper.1.M.1', 'Tamper.1.M.2', 'Info.1.M.2']);
+    expect(store.alerts.size).toBe(5);
+  });
+
+  test('backfill alerts events that were indexed before alerting existed', async () => {
+    const store = new FakeStore();
+    for (const e of decoded) store.events.set(`${TW}|${e.id}`, e);
+    const { log, lines } = capturingLogger();
+    const { soroban } = chainFake();
+    await createEventsIndexer({ deployments: deployments(), soroban, store, sink: new AlertSink(log, null), log })();
+    expect(lines.filter((l) => typeof l.alert === 'string')).toHaveLength(5);
+  });
+
+  test('Repudiate.1.M.1: first read is a baseline; an unexplained change alerts once; an explained one does not', async () => {
+    const store = new FakeStore();
+    const { log, lines } = capturingLogger();
+    const { state, soroban } = chainFake();
+    const run = createEventsIndexer({ deployments: deployments(), soroban, store, sink: new AlertSink(log, null), log });
+    const repudiations = () => lines.filter((l) => l.alert === 'Repudiate.1.M.1');
+
+    await run();
+    expect(store.cursors.get(`taghash:${TW}`)).toMatchObject({ value: 'aa'.repeat(32), ledger: 6_400_000 });
+    expect(repudiations()).toHaveLength(0);
+
+    // The hash moves with no tripwire event in between.
+    state.latest = 6_400_010;
+    state.tag = 'bb'.repeat(32);
+    await run();
+    expect(repudiations()).toHaveLength(1);
+    expect(repudiations()[0]!.data).toEqual({ previousHash: 'aa'.repeat(32), currentHash: 'bb'.repeat(32), fromLedger: 6_400_000, toLedger: 6_400_010 });
+    await run();
+    expect(repudiations()).toHaveLength(1);
+
+    // The hash moves again, but a patch_applied in the window explains it.
+    const applied = { ...decoded.find((e) => e.kind === 'patch_applied')!, id: 'patch-in-window', ledger: 6_400_015 };
+    store.events.set(`${TW}|${applied.id}`, applied);
+    state.latest = 6_400_020;
+    state.tag = 'cc'.repeat(32);
+    await run();
+    expect(repudiations()).toHaveLength(1);
+    expect(store.cursors.get(`taghash:${TW}`)?.value).toBe('cc'.repeat(32));
+  });
+
+  test('Repudiate.1.M.1 waits while the indexer is behind the read', async () => {
+    const store = new FakeStore();
+    const { state, soroban } = chainFake();
+    // The page ends one ledger short of the read, so a setter event could still be unindexed.
+    state.pages = [{ events: [], cursor: cursorBefore(state.latest) }, { events: [], cursor: cursorBefore(state.latest) }];
+    const run = createEventsIndexer({ deployments: deployments(), soroban, store, sink: new AlertSink(silent, null), log: silent });
+    const original = soroban.server.getEvents;
+    let calls = 0;
+    (soroban.server as { getEvents: unknown }).getEvents = async (r: never) => (calls++ < 20 ? { events: [], cursor: cursorBefore(state.latest), latestLedger: state.latest + 5 } : original(r));
+    await run();
+    expect(store.cursors.has(`taghash:${TW}`)).toBe(false);
+  });
+});
+
