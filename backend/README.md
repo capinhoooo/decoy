@@ -110,3 +110,60 @@ Copy [`.env.example`](.env.example) to `.env` for `bun run dev`; `docker compose
 
 With Docker, from the repo root:
 
+```sh
+docker compose up
+```
+
+Without Docker for the API:
+
+```sh
+docker compose up -d db        # or use the dev profile to publish Postgres on 127.0.0.1:5433
+cd backend
+cp .env.example .env
+bun install
+bun run db:generate            # Prisma 7 does not generate on install
+bun run db:migrate
+bun run dev
+```
+
+The image runs migrations on start ([`Dockerfile`](Dockerfile)), mounts `../proofs` read-only, and publishes the API on `127.0.0.1:3700` only.
+
+## Tests
+
+```sh
+bun test
+bun run typecheck
+bun run lint
+```
+
+188 pass across 12 files in [`test/`](test): routes, config, deployment loading, events paging, alerts and the webhook signature, fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. CI also runs `bun audit`.
+
+## Layout
+
+| Path | What |
+|---|---|
+| [`src/app.ts`](src/app.ts) | Fastify app: helmet, CORS, rate limit, error handler |
+| [`src/config.ts`](src/config.ts) | Environment parsing with bounds |
+| [`src/routes/`](src/routes) | `/health` and `/v1` |
+| [`src/services/chain.ts`](src/services/chain.ts) | Route-facing chain reads with the stale-while-revalidate cache |
+| [`src/services/events-store.ts`](src/services/events-store.ts) | Event storage and paging |
+| [`src/workers/`](src/workers) | Keeper, events, keepalive, job runner |
+| [`src/alerts/`](src/alerts) | Rules and webhook sink |
+| [`src/lib/stellar/`](src/lib/stellar) | RPC client, Soroban send path, tripwire reads, TTL, error decoding, keeper key |
+| [`src/lib/cache.ts`](src/lib/cache.ts) | `TtlCache` |
+| [`prisma/`](prisma) | Schema (`ChainEvent`, `Cursor`, `Alert`) and migrations |
+
+## Security
+
+- No stack traces reach clients in any environment; one error handler returns a code and a message.
+- Helmet sets a strict CSP (`default-src 'none'`), HSTS, `nosniff` and frame denial on every response.
+- CORS is an allowlist; the rate limit is per IP and only trusts configured proxies.
+- Inputs are schema-validated; strkeys are checksum-checked; database access goes through Prisma.
+- Keys: the keeper key is optional and unprivileged; the webhook secret signs, never travels.
+- Postgres is never published on the host by default.
+
+## Stellar details worth knowing
+
+- **Fees above `uint32`.** With rent spiked, fee plus resource fee can exceed 4,294,967,295 stroops and `TransactionBuilder.build()` throws. [`signAssembled`](src/lib/stellar/soroban.ts#L85) sets the inner fee to 0 with the real resource fee, then wraps it in a fee bump, the same recipe the Stellar CLI uses.
+- **7-day RPC retention.** Public testnet RPC forgets transactions after about 120,960 ledgers, so `/v1/proofs` and the repo keep the full XDR.
+- **`ExternalRef` is invisible to explorers.** `/v1/fleet` decodes each pool's instance entry and returns the owner and tag, so the web can show it.
