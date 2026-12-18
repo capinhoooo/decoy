@@ -250,3 +250,57 @@ describe('alert delivery', () => {
   });
 });
 
+describe('webhook config', () => {
+  const base = { DATABASE_URL: 'postgresql://d:d@localhost:5433/d' };
+
+  test.each([
+    'https://hooks.example.com/decoy',
+    'http://localhost:9999/hook',
+    'http://127.0.0.1:9999/hook',
+    'http://[::1]:9999/hook',
+    'http://host.docker.internal:9999/hook',
+  ])('accepts %s', (url) => {
+    expect(webhookUrlProblem(url)).toBeNull();
+    expect(loadConfig({ ...base, ALERT_WEBHOOK_URL: url }).alertWebhookUrl).toBe(url);
+  });
+
+  test.each([
+    ['http to a remote host', 'http://hooks.example.com/decoy'],
+    ['http to a private IP', 'http://10.0.0.5/hook'],
+    ['another scheme', 'ftp://localhost/hook'],
+    ['credentials in the URL', 'https://user:pass@hooks.example.com/'],
+    ['not a URL', 'hooks.example.com'],
+  ])('rejects %s', (_name, url) => {
+    expect(webhookUrlProblem(url)).not.toBeNull();
+    expect(() => loadConfig({ ...base, ALERT_WEBHOOK_URL: url })).toThrow('ALERT_WEBHOOK_URL');
+  });
+
+  test('secret rules: at least 16 characters, and only with a URL', () => {
+    expect(() => loadConfig({ ...base, ALERT_WEBHOOK_URL: 'https://h.example', ALERT_WEBHOOK_SECRET: 'short' })).toThrow('16');
+    expect(() => loadConfig({ ...base, ALERT_WEBHOOK_SECRET: 'x'.repeat(32) })).toThrow('without ALERT_WEBHOOK_URL');
+    expect(loadConfig(base).alertWebhookMaxAgeSec).toBe(3600);
+  });
+});
+
+/** Chain fake answering what the indexer reads, serving the real live events. */
+function chainFake() {
+  const state = { latest: 6_400_000, tag: 'aa'.repeat(32) as string | null, pages: [] as { events: typeof live.events; cursor: string }[] };
+  const fake = {
+    server: {
+      getHealth: async () => ({ latestLedger: state.latest, oldestLedger: 6_380_000 }),
+      getEvents: async () => ({ ...(state.pages.shift() ?? { events: [], cursor: cursorBefore(state.latest + 1) }), latestLedger: state.latest }),
+    },
+    spec: async () => SPEC,
+    simulate: async (_id: string, method: string) => {
+      if (method === 'fleet') return xdr.ScVal.scvVec([]);
+      throw new Error(method);
+    },
+    simulateAt: async (_id: string, method: string) => {
+      if (method !== 'tag_hash') throw new Error(method);
+      const retval = state.tag ? xdr.ScVal.scvBytes(Buffer.from(state.tag, 'hex')) : xdr.ScVal.scvVoid();
+      return { retval, latestLedger: state.latest };
+    },
+  };
+  return { state, soroban: fake as unknown as Soroban };
+}
+
