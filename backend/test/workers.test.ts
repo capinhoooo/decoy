@@ -79,3 +79,13 @@ class FakeChain {
   }
 }
 
+const deployed = (tripwireId = TRIPWIRE, deployLedger: number | null = 6_389_372) =>
+  new FakeDeployments({ tripwireId, deployLedger, source: 'proofs' });
+
+const synth = (n: number, ledger: number): RawEvent[] =>
+  Array.from({ length: n }, (_, i) => ({
+    ...live.events[1]!,
+    id: `${((BigInt(ledger) << 32n) + BigInt(i + 1) * 4096n).toString().padStart(19, '0')}-0000000000`,
+    ledger,
+  }));
+
