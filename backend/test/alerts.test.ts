@@ -125,3 +125,40 @@ describe('rules on XDR-encoded events the fixture lacks', () => {
   });
 });
 
+describe('Repudiate.1.M.1 and DoS.2.M.1 rules', () => {
+  const at = new Date(NOW);
+  test('a tag change alerts only when no fleet_frozen or patch_applied explains it', () => {
+    const prev = { hash: 'aa', ledger: 100 };
+    expect(tagChangeAlert(TW, prev, { hash: 'aa', ledger: 200 }, 0, at)).toBeNull();
+    expect(tagChangeAlert(TW, prev, { hash: 'bb', ledger: 200 }, 1, at)).toBeNull();
+    const a = tagChangeAlert(TW, prev, { hash: 'bb', ledger: 200 }, 0, at)!;
+    expect(a).toMatchObject({ monitorId: 'Repudiate.1.M.1', severity: 'critical', id: `${TW}:Repudiate.1.M.1:200:bb` });
+    expect(a.data).toEqual({ previousHash: 'aa', currentHash: 'bb', fromLedger: 100, toLedger: 200 });
+  });
+
+  test('TTL alert below one day, keyed by the expiring ledger', () => {
+    expect(ttlAlert(TW, { latestLedger: 1_000, minLedgersLeft: TTL_ALERT_LEDGERS }, at)).toBeNull();
+    expect(ttlAlert(TW, { latestLedger: 1_000, minLedgersLeft: null }, at)).toBeNull();
+    const a = ttlAlert(TW, { latestLedger: 1_000, minLedgersLeft: TTL_ALERT_LEDGERS - 1 }, at)!;
+    expect(a).toMatchObject({ monitorId: 'DoS.2.M.1', severity: 'high', id: `${TW}:DoS.2.M.1:${1_000 + TTL_ALERT_LEDGERS - 1}` });
+    // Same expiry seen a tick later: same id, so it does not alert again.
+    expect(ttlAlert(TW, { latestLedger: 1_100, minLedgersLeft: TTL_ALERT_LEDGERS - 101 }, at)!.id).toBe(a.id);
+  });
+});
+
+/** Captures webhook POSTs like a real receiver would see them. */
+function receiver(status = 200) {
+  const calls: { url: string; init: RequestInit; body: string }[] = [];
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    calls.push({ url, init, body: String(init.body) });
+    return new Response('ok', { status });
+  }) as unknown as typeof fetch;
+  return { calls, fetchImpl };
+}
+
+const sample = (over: Partial<AlertInput> = {}): AlertInput => ({
+  ...alertsForEvents(decoded, NOW)[0]!,
+  occurredAt: new Date(NOW - 10_000),
+  ...over,
+});
+
