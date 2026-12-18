@@ -60,3 +60,20 @@ class FakeRpc {
   }
 }
 
+const kp = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 8));
+
+function setup() {
+  const fake = new FakeRpc();
+  const soroban = new Soroban(fake as unknown as rpc.Server, Networks.TESTNET, createLogger('silent'), 1);
+  const funded: bigint[] = [];
+  const signer: TxSigner = {
+    keypair: kp,
+    ensureFunds: async (fee) => {
+      fake.log.push('ensureFunds');
+      funded.push(fee);
+    },
+  };
+  const bump = () => soroban.submit(signer, TRIPWIRE, 'bump', []);
+  return { fake, soroban, signer, funded, bump };
+}
+
