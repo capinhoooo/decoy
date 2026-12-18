@@ -70,3 +70,83 @@ describe('TtlCache', () => {
   });
 });
 
+describe('withRetry', () => {
+  test('retries transport failures, then succeeds', async () => {
+    let n = 0;
+    const v = await withRetry(
+      async () => {
+        if (++n < 3) throw Object.assign(new Error('503'), { response: { status: 503 } });
+        return 'ok';
+      },
+      { baseMs: 1 },
+    );
+    expect(v).toBe('ok');
+    expect(n).toBe(3);
+  });
+
+  test('does not retry deterministic JSON-RPC errors', async () => {
+    let n = 0;
+    await expect(
+      withRetry(async () => {
+        n++;
+        throw { code: -32602, message: 'invalid params' };
+      }),
+    ).rejects.toBeInstanceOf(RpcError);
+    expect(n).toBe(1);
+  });
+
+  test('classification', () => {
+    expect(isRetryable(Object.assign(new Error(), { response: { status: 429 } }))).toBe(true);
+    expect(isRetryable(Object.assign(new Error(), { response: { status: 400 } }))).toBe(false);
+    expect(isRetryable(new Error('socket hang up'))).toBe(true);
+  });
+});
+
+describe('contractCallError', () => {
+  test('maps a contract error code to its TripError name', () => {
+    const err = contractCallError('trip_breach', 'HostError: Error(Contract, #7)\n\nEvent log...', null);
+    expect(err.contractCode).toBe(7);
+    expect(err.contractError).toBe('NoBreach');
+    expect(err.message).toBe('trip_breach: NoBreach (#7)');
+  });
+
+  test('decodes overlapping codes by callee: #2 is NotIdentical on tripwire, Slippage on a pool', () => {
+    const host = 'HostError: Error(Contract, #2)';
+    expect(contractCallError('claim', host, null).contractError).toBe('NotIdentical');
+    expect(contractCallError('swap', host, null, POOL_ERRORS).contractError).toBe('Slippage');
+  });
+
+  test('maps OpenZeppelin codes: 1000 EnforcedPause, 2203 TransferExpired', () => {
+    expect(contractCallError('swap', 'HostError: Error(Contract, #1000)', null, POOL_ERRORS).message).toBe(
+      'swap: EnforcedPause (#1000)',
+    );
+    expect(contractCallError('accept_ownership', 'HostError: Error(Contract, #2203)', null).contractError).toBe(
+      'TransferExpired',
+    );
+  });
+
+  test('keeps the first line of host errors that are not contract errors', () => {
+    const err = contractCallError('claim', 'HostError: Error(Context, InvalidAction)\nmore', null);
+    expect(err.contractCode).toBeNull();
+    expect(err.message).toBe('claim: HostError: Error(Context, InvalidAction)');
+  });
+});
+
+describe('toJsonSafe', () => {
+  test('keeps a "__proto__" key as data instead of changing the prototype', () => {
+    const v = toJsonSafe(new Map([['__proto__', 1n]])) as Record<string, unknown>;
+    expect(Object.getPrototypeOf(v)).toBe(Object.prototype);
+    expect(JSON.stringify(v)).toBe('{"__proto__":"1"}');
+  });
+
+  test('bigint, bytes, Address and Map become JSON values', () => {
+    const v = toJsonSafe({
+      n: 2n ** 70n,
+      b: new Uint8Array([0xde, 0xad]),
+      a: new Address(TRIPWIRE),
+      m: new Map([['k', 1n]]),
+      u: undefined,
+    });
+    expect(v).toEqual({ n: '1180591620717411303424', b: 'dead', a: TRIPWIRE, m: { k: '1' }, u: null });
+  });
+});
