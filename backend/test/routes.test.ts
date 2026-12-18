@@ -120,3 +120,102 @@ describe('GET /v1/status', () => {
   });
 });
 
+describe('GET /v1/fleet', () => {
+  test('returns pools with executable, hash and TTL', async () => {
+    const chain = new FakeChain();
+    const view: FleetView = {
+      deployed: true,
+      tripwire: TRIPWIRE,
+      tag: { owner: TRIPWIRE, name: 'decoy-pool' },
+      tagHash: 'ab'.repeat(32),
+      latestLedger: 10,
+      status: { state: 'armed' },
+      sentinel: PROD,
+      ttl: TTL,
+      pools: [
+        {
+          address: DECOY,
+          index: 0,
+          role: 'decoy',
+          executable: { type: 'externalRef', owner: TRIPWIRE, tag: 'decoy-pool' },
+          followsTag: true,
+          resolvedHash: 'ab'.repeat(32),
+          version: 1,
+          state: { reserveA: '10', reserveB: '20', totalShares: '14' },
+          health: { num: '200', den: '196' },
+          checkpoint: { num: '200', den: '196' },
+          paused: false,
+          breached: false,
+          liveUntilLedgerSeq: 999,
+          error: null,
+        },
+      ],
+    };
+    chain.fleetView = view;
+    ({ app } = await makeApp({ chain, deployments: deployed() }));
+    const res = await app.inject({ method: 'GET', url: '/v1/fleet' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual(view);
+  });
+});
+
+describe('GET /v1/events', () => {
+  const seed = (events: FakeEvents) => {
+    for (let i = 1; i <= 5; i++) {
+      events.rows.push({
+        tripwire: TRIPWIRE,
+        id: `${String(i).padStart(19, '0')}-0000000001`,
+        contract: TRIPWIRE,
+        kind: i % 2 ? 'claimed' : 'fleet_frozen',
+        data: { n: i },
+        ledger: i,
+        txHash: 'aa'.repeat(32),
+        ts: new Date(0).toISOString(),
+      });
+    }
+    events.rows.push({ ...events.rows[0]!, tripwire: PROD, id: '9'.repeat(19) + '-0000000001' });
+  };
+
+  test('not deployed returns an empty list', async () => {
+    ({ app } = await makeApp());
+    const res = await app.inject({ method: 'GET', url: '/v1/events' });
+    expect(res.json()).toEqual({ deployed: false, tripwire: null, events: [], next: null });
+  });
+
+  test('pages newest first, scoped to the current tripwire', async () => {
+    const events = new FakeEvents();
+    seed(events);
+    ({ app } = await makeApp({ events, deployments: deployed() }));
+    const first = (await app.inject({ method: 'GET', url: '/v1/events?limit=2' })).json();
+    expect(first.events.map((e: { ledger: number }) => e.ledger)).toEqual([5, 4]);
+    expect(first.next).toBe(first.events[1].id);
+    const second = (
+      await app.inject({ method: 'GET', url: `/v1/events?limit=2&before=${first.next}` })
+    ).json();
+    expect(second.events.map((e: { ledger: number }) => e.ledger)).toEqual([3, 2]);
+  });
+
+  test('filters by kind', async () => {
+    const events = new FakeEvents();
+    seed(events);
+    ({ app } = await makeApp({ events, deployments: deployed() }));
+    const res = (await app.inject({ method: 'GET', url: '/v1/events?kind=fleet_frozen' })).json();
+    expect(res.events.map((e: { kind: string }) => e.kind)).toEqual(['fleet_frozen', 'fleet_frozen']);
+    expect(res.next).toBeNull();
+  });
+
+  test.each([
+    ['limit above 100', '/v1/events?limit=101'],
+    ['limit zero', '/v1/events?limit=0'],
+    ['non numeric limit', '/v1/events?limit=ten'],
+    ['kind with SQL', "/v1/events?kind=claimed'%20OR%201=1"],
+    ['kind uppercase', '/v1/events?kind=Claimed'],
+    ['malformed cursor', '/v1/events?before=abc'],
+    ['unknown parameter', '/v1/events?tripwire=CXXX'],
+  ])('rejects %s with 400', async (_name, url) => {
+    ({ app } = await makeApp({ deployments: deployed() }));
+    const res = await app.inject({ method: 'GET', url });
+    expect(res.statusCode).toBe(400);
+  });
+});
+
