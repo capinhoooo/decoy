@@ -45,3 +45,61 @@ interface KeepaliveDeps {
   log: Logger;
 }
 
+/**
+ * Calls the permissionless bump(). With TTLs capped at 7 days this is what keeps
+ * the fleet callable, so failures are logged at error level with an alert tag.
+ * The last success lives in the Cursor table so restarts do not add paid bumps.
+ */
+export function createKeepalive({ deployments, soroban, key, store, intervalSec, sink, log }: KeepaliveDeps) {
+  let failures = 0;
+  return async (): Promise<void> => {
+    const d = deployments.current();
+    if (!d) return;
+    const id = `keepalive:${d.tripwireId}`;
+    const tw = new Tripwire(soroban, d.tripwireId);
+    let report: TtlReport | null = null;
+    try {
+      const [pools, config, sentinel] = await Promise.all([tw.fleet(), tw.config(), tw.sentinel()]);
+      report = await ttlReport(soroban, d.tripwireId, pools, config.tag, sentinel);
+      // DoS.2.M.1: alert alongside the early bump that shouldBump schedules below.
+      const low = ttlAlert(d.tripwireId, report, new Date());
+      if (low) sink.deliver(await store.recordAlerts([low]));
+      if (report.missing.length) {
+        log.error(
+          { alert: 'TTL_ARCHIVED', missing: report.missing },
+          'KEEPALIVE: entries are archived or missing; bump cannot restore them, a RestoreFootprint is needed',
+        );
+      }
+    } catch (err) {
+      log.warn({ err }, 'keepalive: TTL read failed, deciding on schedule only');
+    }
+
+    const last = await store.cursor(id);
+    const decision = shouldBump(last?.updatedAt ?? null, Date.now(), intervalSec, report?.minLedgersLeft ?? null);
+    if (!decision.bump) return;
+
+    try {
+      const signer = await key.get();
+      if (!signer) return;
+      const tx = await tw.bump(signer);
+      await store.setCursor(id, tx.hash, tx.ledger);
+      failures = 0;
+      log.info(
+        { tripwire: d.tripwireId, reason: decision.reason, minLedgersLeft: report?.minLedgersLeft, ...tx },
+        'keepalive: bump confirmed',
+      );
+    } catch (err) {
+      failures++;
+      log.error(
+        {
+          alert: 'KEEPALIVE_FAILED',
+          err,
+          tripwire: d.tripwireId,
+          consecutiveFailures: failures,
+          minLedgersLeft: report?.minLedgersLeft,
+        },
+        'KEEPALIVE FAILED: bump() did not land; fleet entries expire if this persists',
+      );
+    }
+  };
+}
