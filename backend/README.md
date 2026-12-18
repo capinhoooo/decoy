@@ -55,3 +55,58 @@ All routes are `GET`. Responses set `cache-control: public, max-age=5` where the
 | `/v1/proofs` | `proofs/testnet.json` without XDR | |
 | `/v1/commitment` | `commitment_of(hunter, exploit, salt)` from the tripwire, plus `committed_at` | see the [root README](../README.md#a-against-the-local-api) |
 
+Inputs are validated with JSON schemas; strkeys are checked with the SDK, salts must be 64 hex characters.
+
+## Workers
+
+### Keeper
+
+[`planKeeper`](src/workers/keeper.ts#L21) reads every pool's value per share and checkpoint. One breach freezes the whole fleet, so a fall always wins: it sends `trip_breach` for that pool and nothing else. Otherwise it pokes pools whose value per share strictly rose, since an equal poke is a paid no-op. If another keeper acts first, the chain refuses and the keeper logs it.
+
+The keeper drills in the root README froze a drained fleet 4 ledgers after the drain, and 2 ledgers with only the standalone keeper script.
+
+### Events indexer
+
+Pages `getEvents` for the tripwire and every pool. `getEvents` takes at most 5 filters of at most 5 contract ids each ([`buildFilters`](src/workers/events.ts#L24)). Testnet RPC scans at most 10,000 ledgers per call, so an empty page is not the end: the indexer reads the ledger from the cursor's TOID ([`cursorLedger`](src/workers/events.ts#L33)) and keeps paging until it reaches the latest ledger. New pools from `deploy_fleet` and `rotate_decoy` are added to the filter set as they appear.
+
+### Keepalive
+
+[`shouldBump`](src/workers/keepalive.ts#L24) bumps on schedule, or early when any entry is within a day of expiry. Testnet rent was spiked in December 2026, so the contracts extend only to 7 days at a time and this worker is load-bearing.
+
+## Alerts
+
+| Monitor | Severity | Fires when |
+|---|---|---|
+| `Info.1.M.1` | critical | The fleet froze (claim or breach) |
+| `Info.1.M.2` | info | A decoy was rotated |
+| `Tamper.1.M.1` | high | A patch was proposed |
+| `Tamper.1.M.2` | info | A patch was applied |
+| `Tamper.3.M.3` | critical | A breach froze the fleet |
+| `Elevation.1.M.1` | critical | An ownership transfer started, was cancelled or completed |
+| `Repudiate.1.M.1` | critical | The tag hash changed without a freeze or patch event |
+| `DoS.2.M.1` | high | An entry expires in under a day |
+
+Each alert is a structured log line, a row in the `Alert` table and an entry in `/v1/alerts`. With `ALERT_WEBHOOK_URL` set it is also posted with `X-Decoy-Signature: sha256=<HMAC of the body>` ([`signBody`](src/alerts/sink.ts#L15)), 5 s timeout, bounded queue. Alerts are idempotent per cause across restarts and indexer rewinds, and only causes newer than `ALERT_WEBHOOK_MAX_AGE_SEC` are posted.
+
+## Configuration
+
+Copy [`.env.example`](.env.example) to `.env` for `bun run dev`; `docker compose` sets its own values. Nothing in it is secret except `KEEPER_SECRET` and `ALERT_WEBHOOK_SECRET`, which stay empty in the repo.
+
+| Variable | Default | Notes |
+|---|---|---|
+| `APP_PORT` | 3700 | |
+| `CORS_ORIGINS` | `http://localhost:3200` | Comma separated bare origins; `*` is rejected |
+| `TRUST_PROXY` | empty | CIDRs whose `X-Forwarded-For` is trusted; `true` is rejected |
+| `RATE_LIMIT_MAX` | 120 | Requests per minute per IP |
+| `DATABASE_URL` | local Postgres | |
+| `RPC_URL`, `NETWORK_PASSPHRASE` | testnet | |
+| `TRIPWIRE_ID`, `PROOFS_PATH` | from `../proofs/testnet.json` | |
+| `KEEPER_ENABLED`, `KEEPER_SECRET`, `KEEPER_MIN_XLM` | true, empty, 1000 | Empty secret on testnet uses an ephemeral friendbot key that tops itself up |
+| `POKE_INTERVAL_SEC`, `EVENTS_INTERVAL_SEC`, `KEEPALIVE_INTERVAL_SEC` | 300, 10, 21600 | |
+| `CACHE_TTL_MS`, `CACHE_STALE_MS` | 5000, 60000 | Chain reads are served stale up to 60 s while one refresh runs |
+| `ALERT_WEBHOOK_URL`, `ALERT_WEBHOOK_SECRET`, `ALERT_WEBHOOK_MAX_AGE_SEC` | empty, empty, 3600 | https, or http only to a local host |
+
+## Run
+
+With Docker, from the repo root:
+
