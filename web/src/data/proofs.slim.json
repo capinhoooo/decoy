@@ -1,0 +1,385 @@
+{
+ "network": "testnet",
+ "rpcUrl": "https://soroban-testnet.stellar.org",
+ "generatedAt": "2026-12-22T20:16:04.957Z",
+ "contracts": {
+  "tripwire": "CB4NGLTP4TVJXNQDXFIWZT2BF4IAOFB4CPUNI2ZW2P64BUGBPYJTPOF6",
+  "decoy": "CDMA2A7XDNRHVLSOAGXWR4FAXSJY5KWXJOZCBIHM7BHXFQSRK3L4DATF",
+  "production": [
+   "CAJEQ7ITDDSTU3Y2ACXSOLTT34SNSXCEB7EF7RNL7HQAUE4TARL5MQIU",
+   "CCDHTYM7WBNI7PYDLZU57COH5U3GEU6IDPMM77GV6VLYZBAWXE6Z4NUM"
+  ],
+  "tokens": {
+   "DCA": "CAVIEUWIDW3FR4KH6OYSS7KAT4MLWV3AQI552WHZD5WSVWVXG4L2TMBT",
+   "DCB": "CDB3ZRKJD46WGWKBYSYPMS4EEA5WOQZKNODU6LYLCSNQJRZ5LA5A3MQ5",
+   "XLM": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+  },
+  "registry": "CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S",
+  "previousDecoys": [
+   "CBGC2VTWF7CHUQFK5NB4MHPF2RDJ3JDEMZW62EJLLWCNR7LUVRFDOGHZ"
+  ]
+ },
+ "tag": {
+  "owner": "CB4NGLTP4TVJXNQDXFIWZT2BF4IAOFB4CPUNI2ZW2P64BUGBPYJTPOF6",
+  "name": "decoy-pool"
+ },
+ "registryName": "decoy-pool",
+ "wasm": {
+  "pool_v1": "be5112c0bbfb0c26b3478ae52be23f9274a2675a5571e274a7f45830ca6d0b5e",
+  "pool_frozen": "bd96a383ed4922614d8bc1c16d0c548d9c9431dccb566870636d0ee77f9f0373",
+  "tripwire": "d7eff680bcb42dced334fc789135c8c05bfed423ce10702e7ad5fd4eac7a254a",
+  "pool_v2": "3cc5c13f191b9b3ba19559282b9bf9dff2a701b068582a4648c781fb2ae2eb5d"
+ },
+ "bounty": "1000000000",
+ "patchDelaySecs": 120,
+ "admin": "GACWTGJYXWMQ243ZKKOBWCKPZ427WCLMI2NJ563S7NSMBPLUF5VYBRVO",
+ "transactions": [
+  {
+   "label": "deploy tripwire",
+   "hash": "c1acc81728bc189c7ef08ae188f448e23a5b58d913491f0a54b1870bf3d327d4",
+   "ledger": 6389372,
+   "createdAt": "1797970517",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "deploy_fleet",
+   "hash": "f3bbef133d2a5baacbd3462be7bd89811ad53318ae418d895f07cf377439ad32",
+   "ledger": 6389373,
+   "createdAt": "1797970522",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "fund bounty",
+   "hash": "c2562416c72672470af509b147e44f98d94ea940ebafdf89dce566d35ceb6525",
+   "ledger": 6389374,
+   "createdAt": "1797970527",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "seed decoy",
+   "hash": "c46100809ca0f2c986880e91548c849bab3f4d7d03db9c437cdda87b4506e051",
+   "ledger": 6389375,
+   "createdAt": "1797970532",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "poke 0",
+   "hash": "3f85c484fdacbcf79480ed6dcbee2e3b91c841cce176856c935e14af3c423d60",
+   "ledger": 6389376,
+   "createdAt": "1797970537",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "seed pool 1",
+   "hash": "0f0979970a4a301888c2d988b7aed55ff2618495af1e59f841c4b6bd7926f3f4",
+   "ledger": 6389377,
+   "createdAt": "1797970542",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "poke 1",
+   "hash": "fb59d4715f4f6dd034371de2a144e8a7e9e0fc92b632b7fa2614c2acbaa88231",
+   "ledger": 6389378,
+   "createdAt": "1797970547",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "seed pool 2",
+   "hash": "11505433c71c08df2271b992dc8655b433fedeb197e7b1ab5ea9bf99e2122255",
+   "ledger": 6389379,
+   "createdAt": "1797970552",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "poke 2",
+   "hash": "1f154821254997202a2e43e8743b4212b587f214e731f460dd1d7eb921d9f2a5",
+   "ledger": 6389381,
+   "createdAt": "1797970562",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "commit (greedy)",
+   "hash": "4606de6d8913b7c841a06a47951241f4fe5746a0f2a5306391ce88cd7a667efb",
+   "ledger": 6389382,
+   "createdAt": "1797970567",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "deploy greedy exploit",
+   "hash": "831cff4476e46cc0491e53b67a696d00298f535e66339f00bad6affbb497ad78",
+   "ledger": 6389385,
+   "createdAt": "1797970582",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "fund greedy DCA",
+   "hash": "048caf222830d86353b476b1933f50b3ad806cd8fd6c41de32653be78455d82d",
+   "ledger": 6389386,
+   "createdAt": "1797970587",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "fund greedy DCB",
+   "hash": "97f00872f425f5b2b653a4a7dec0afce23b7c45f47619421e852480154e0abfc",
+   "ledger": 6389387,
+   "createdAt": "1797970592",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "commit (hunter)",
+   "hash": "748862dbcc13cf44e2ee768b2b0957320246a968254c71bec67342b0c4fe5207",
+   "ledger": 6389389,
+   "createdAt": "1797970602",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "deploy exploit",
+   "hash": "93e3abb497a763108986a88a4d655530acdcc180961aac8923a4ad426a80fa9e",
+   "ledger": 6389392,
+   "createdAt": "1797970617",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "fund exploit DCA",
+   "hash": "ffe2424b8f29266f73062510971d2a86f359b34a837be4f03fb5d417526b2516",
+   "ledger": 6389393,
+   "createdAt": "1797970622",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "fund exploit DCB",
+   "hash": "0e18f441d6a103703f3a5eee0e00c1b40efe8c6b3d97bb181c32830379dc08d2",
+   "ledger": 6389394,
+   "createdAt": "1797970627",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "commit (front-runner, too late)",
+   "hash": "ea78ea42f56bd0b683336eb019a9af6a3d31a0835ded986afaf0fc5ef3a5a90f",
+   "ledger": 6389395,
+   "createdAt": "1797970632",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "claim",
+   "hash": "777d6d742d8c4b1b4b5d2d30d832429be56a3a001c0bb7b0cf06b5eb75075662",
+   "ledger": 6389398,
+   "createdAt": "1797970647",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "LP withdraw (frozen pool)",
+   "hash": "e7a06393dde6e39b6a543e45b23bf9b6ae952103293dfc52746d5458723f6ad0",
+   "ledger": 6389399,
+   "createdAt": "1797970652",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "propose_patch v2 0.2.0",
+   "hash": "2340e46469f637de995bfc0acd4bc548e881bb485c69f7a4a338fcb0854655e5",
+   "ledger": 6389400,
+   "createdAt": "1797970657",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "propose_patch v2 0.2.1",
+   "hash": "d8b2d50ed35b7a0a0a95b351edc965227c7e283d5e32a1cc85f07f45a7903156",
+   "ledger": 6389407,
+   "createdAt": "1797970692",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "registry publish_hash decoy-pool@0.2.1",
+   "hash": "a46c6b259a59f42665e0f66cfa646b8bee012ead12459d68550adfad32aa8973",
+   "ledger": 6389408,
+   "createdAt": "1797970697",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "apply_patch",
+   "hash": "19115617ea1d665158a3554147a7ca65f2814fd5ac70f5e1c29c97c4e8b4251d",
+   "ledger": 6389433,
+   "createdAt": "1797970822",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "rotate_decoy",
+   "hash": "d4dd679721ee65b32dbc9b5ccd775f93a08a014faf187086e8ba3b8633a2e813",
+   "ledger": 6389434,
+   "createdAt": "1797970827",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "refund bounty",
+   "hash": "7a6fa6ea39d325769dab1f65828c861ba849bf7ea87045cb405770974e950de7",
+   "ledger": 6389435,
+   "createdAt": "1797970832",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "seed new decoy",
+   "hash": "1ea737b70e2315442e9cc751cb529f1654648f6ebedf5e1508a6c2e8490c8077",
+   "ledger": 6389436,
+   "createdAt": "1797970837",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "poke new decoy",
+   "hash": "53d4348e69def9ad521fe23ddad95c88f3e705136de8d1aec92e8d3428fcaf6a",
+   "ledger": 6389437,
+   "createdAt": "1797970842",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "drill: thief drains production directly",
+   "hash": "11a9178bfae4dce9dcafd3999ba3901a726612de3680ddd6768ae9858b0bbfd0",
+   "ledger": 6389459,
+   "createdAt": "1797970952",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "drill: keeper trip_breach freezes the fleet",
+   "hash": "2c3b4ac5bba7bbc5cad8b161f42f16fe7c92a166a90d6b5d9139abb33300dff9",
+   "ledger": 6389463,
+   "createdAt": "1797970972",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "standalone keeper drill: thief drains production",
+   "hash": "e641e59b45d8d745c0378a5e6590906ed86947028f1102ebb4847d8d134c67ec",
+   "ledger": 6395615,
+   "createdAt": "1798001733",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "standalone keeper drill: `bun run keeper` trips the fleet",
+   "hash": "5ad491b24cc2d7af6cf7be5a79e79c5d1c184fbfbd0838fc8cee989ac4fd7a63",
+   "ledger": 6395617,
+   "createdAt": "1798001743",
+   "status": "SUCCESS"
+  }
+ ],
+ "demo": {
+  "ranAt": "2026-12-22T20:17:39.061Z",
+  "hunter": "GBJK3U6EVWA3ALF5DIVJ6UH5MSCLZCSAMGRELI3HGTFS7P54QQRUIBNP",
+  "exploit": "CAMZASSVTSNDU57IJ4COK4R57BU3TBXFNGMWZSGYYTVGTFYRSQ7P5SQG",
+  "greedy": "CAPDJ74MOHNUVUUXXZVAVMSFHRAWSBHCWLITUDWLUAW66LF22D6YVFEO",
+  "claimTx": "777d6d742d8c4b1b4b5d2d30d832429be56a3a001c0bb7b0cf06b5eb75075662",
+  "before": [
+   [
+    "10000000000",
+    "20000000000",
+    "14142135623"
+   ],
+   [
+    "100000000000",
+    "200000000000",
+    "141421356237"
+   ],
+   [
+    "100000000000",
+    "200000000000",
+    "141421356237"
+   ]
+  ],
+  "after": {
+   "status": [
+    "Frozen",
+    [
+     "Claimed",
+     "GBJK3U6EVWA3ALF5DIVJ6UH5MSCLZCSAMGRELI3HGTFS7P54QQRUIBNP"
+    ],
+    6389398
+   ],
+   "versions": [
+    99,
+    99,
+    99
+   ],
+   "states": [
+    [
+     "0",
+     "0",
+     "14142135623"
+    ],
+    [
+     "100000000000",
+     "200000000000",
+     "141421356237"
+    ],
+    [
+     "100000000000",
+     "200000000000",
+     "141421356237"
+    ]
+   ]
+  },
+  "refusals": [
+   {
+    "label": "greedy exploit refused",
+    "expected": "#5 GreedyExploit",
+    "error": "HostError: Error(Contract, #5)",
+    "code": 5
+   },
+   {
+    "label": "front-runner without a commit refused",
+    "expected": "#13 NoCommit",
+    "error": "HostError: Error(Contract, #13)",
+    "code": 13
+   },
+   {
+    "label": "front-runner who also commits to the hunter's exploit refused",
+    "expected": "#18 NotFirstCommit",
+    "error": "HostError: Error(Contract, #18)",
+    "code": 18
+   },
+   {
+    "label": "swap on a frozen pool refused",
+    "expected": "#1000 EnforcedPause",
+    "error": "HostError: Error(Contract, #1000)",
+    "code": 1000
+   },
+   {
+    "label": "patch before the timelock refused",
+    "expected": "#8 TooEarly",
+    "error": "HostError: Error(Contract, #8)",
+    "code": 8
+   }
+  ]
+ },
+ "lifecycle": {
+  "ranAt": "2026-12-22T20:20:44.333Z",
+  "publishedVersion": "0.2.1",
+  "patchedHash": "3cc5c13f191b9b3ba19559282b9bf9dff2a701b068582a4648c781fb2ae2eb5d",
+  "newDecoy": "CDMA2A7XDNRHVLSOAGXWR4FAXSJY5KWXJOZCBIHM7BHXFQSRK3L4DATF",
+  "status": [
+   "Armed"
+  ],
+  "versions": [
+   2,
+   2,
+   2
+  ]
+ },
+ "breachDrill": {
+  "tripwire": "CDWENXJZ75DWS57MY7GTLP5BSZKRDENJFVYMSUM5YV6UZJICH254DVE2",
+  "pools": [
+   "CBGBLFBL25RSS3D2RYBC4YC3FBLGF6BOJ7YVWUSZM6QT7F5QO5HNIB4Y",
+   "CCAQ5FXONB7LNFK3G7T62IIZ3QSXPTMVGOAIKB57EMNQN3XB7RFXSVXH",
+   "CCS35XYNH4BZIA2DND6NH4TK5S3NMIKUVREZXE7O7UNRQTSFN7SHIAFR"
+  ],
+  "drainedPool": "CCAQ5FXONB7LNFK3G7T62IIZ3QSXPTMVGOAIKB57EMNQN3XB7RFXSVXH",
+  "drainLedger": 6389459,
+  "tripLedger": 6389463,
+  "ledgersToFreeze": 4,
+  "keeperIntervalSec": 15,
+  "note": "Separate fleet on the buggy live build. A thief skips the bounty and drains production; the public keeper trips the whole fleet."
+ },
+ "standaloneKeeperDrill": {
+  "tripwire": "CDBIXWA4WKTUNN73SLGCCXHPEQOR4LYDZTMTPNM4QHFGSYAUBWCBECQH",
+  "drainLedger": 6395615,
+  "tripLedger": 6395617,
+  "ledgersToFreeze": 2,
+  "command": "TRIPWIRE_ID=<id> bun run keeper"
+ }
+}
