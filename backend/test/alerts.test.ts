@@ -162,3 +162,91 @@ const sample = (over: Partial<AlertInput> = {}): AlertInput => ({
   ...over,
 });
 
+describe('alert delivery', () => {
+  const SECRET = 'test-secret-0123456789';
+
+  test('signs the exact body with HMAC-SHA256, verifiable by the receiver', async () => {
+    const { calls, fetchImpl } = receiver();
+    const sink = new AlertSink(silent, { url: 'https://hooks.example/decoy', secret: SECRET, maxAgeSec: 3600 }, fetchImpl, 100, () => NOW);
+    sink.deliver([sample()]);
+    await sink.drain();
+    expect(calls).toHaveLength(1);
+    const { init, body } = calls[0]!;
+    const headers = init.headers as Record<string, string>;
+    const expected = `sha256=${createHmac('sha256', SECRET).update(body).digest('hex')}`;
+    expect(headers[SIGNATURE_HEADER]).toBe(expected);
+    expect(signBody(body, SECRET)).toBe(expected);
+    expect(signBody(body, 'another-secret-0123')).not.toBe(expected);
+    expect(JSON.parse(body)).toMatchObject({ monitorId: 'Info.1.M.1', severity: 'critical', tripwire: TW });
+    expect(body).toBe(webhookBody(sample()));
+    expect(init.method).toBe('POST');
+    expect(init.redirect).toBe('error');
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  test('no secret means no signature header', async () => {
+    const { calls, fetchImpl } = receiver();
+    const sink = new AlertSink(silent, { url: 'https://hooks.example/x', secret: undefined, maxAgeSec: 3600 }, fetchImpl, 100, () => NOW);
+    sink.deliver([sample()]);
+    await sink.drain();
+    expect((calls[0]!.init.headers as Record<string, string>)[SIGNATURE_HEADER]).toBeUndefined();
+  });
+
+  test('always logs at warn or error with the monitor id, even without a webhook', () => {
+    const { log, lines } = capturingLogger();
+    new AlertSink(log, null).deliver([sample(), sample({ id: 'x', monitorId: 'Tamper.1.M.2', severity: 'info' })]);
+    expect(lines.map((l) => [l.alert, l.level])).toEqual([
+      ['Info.1.M.1', 50],
+      ['Tamper.1.M.2', 40],
+    ]);
+  });
+
+  test('causes older than the age window are stored and logged but not posted', async () => {
+    const { calls, fetchImpl } = receiver();
+    const sink = new AlertSink(silent, { url: 'https://h.example', secret: SECRET, maxAgeSec: 60 }, fetchImpl, 100, () => NOW);
+    sink.deliver([sample({ occurredAt: new Date(NOW - 61_000) })]);
+    await sink.drain();
+    expect(calls).toEqual([]);
+  });
+
+  test('deliver returns at once; a hung receiver never blocks the caller', () => {
+    const fetchImpl = (() => new Promise(() => {})) as unknown as typeof fetch;
+    const sink = new AlertSink(silent, { url: 'https://h.example', secret: SECRET, maxAgeSec: 3600 }, fetchImpl, 100, () => NOW);
+    const t0 = performance.now();
+    sink.deliver([sample(), sample({ id: 'b' })]);
+    expect(performance.now() - t0).toBeLessThan(50);
+  });
+
+  test('a full queue drops deliveries instead of growing, and nothing is retried', async () => {
+    let posts = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const fetchImpl = (async () => {
+      posts++;
+      await gate;
+      return new Response('', { status: 500 });
+    }) as unknown as typeof fetch;
+    const { log, lines } = capturingLogger();
+    const sink = new AlertSink(log, { url: 'https://h.example', secret: SECRET, maxAgeSec: 3600 }, fetchImpl, 2, () => NOW);
+    sink.deliver([sample({ id: 'a' }), sample({ id: 'b' }), sample({ id: 'c' })]);
+    release();
+    await sink.drain();
+    expect(posts).toBe(2);
+    expect(lines.filter((l) => l.msg === 'alert webhook queue full, delivery dropped (alert is stored)')).toHaveLength(1);
+    expect(lines.filter((l) => l.msg === 'alert webhook rejected')).toHaveLength(2);
+  });
+
+  test('network failures are logged at warn and never throw', async () => {
+    const fetchImpl = (async () => {
+      throw new TypeError('fetch failed');
+    }) as unknown as typeof fetch;
+    const { log, lines } = capturingLogger();
+    const sink = new AlertSink(log, { url: 'https://h.example/path', secret: SECRET, maxAgeSec: 3600 }, fetchImpl, 100, () => NOW);
+    sink.deliver([sample()]);
+    await sink.drain();
+    const fail = lines.find((l) => l.msg === 'alert webhook failed')!;
+    expect(fail.level).toBe(40);
+    expect(fail.target).toBe('https://h.example');
+  });
+});
+
