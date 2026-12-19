@@ -181,3 +181,40 @@ async function readEntries(
   return { latestLedger: res.latestLedger, instances, tagLive }
 }
 
+function ttlFrom(
+  entries: Entries,
+  pools: Array<string>,
+  sentinel: string,
+  tagHash: string | null,
+): TtlReport {
+  const live = (id: string) => entries.instances.get(id)?.live ?? null
+  const all = [
+    live(tripwireId),
+    entries.tagLive,
+    live(sentinel),
+    ...pools.map(live),
+  ].filter((v): v is number => v !== null)
+  return {
+    latestLedger: entries.latestLedger,
+    tripwireInstance: live(tripwireId),
+    tagEntry: entries.tagLive,
+    // Code entries are not read in the browser fallback.
+    code: null,
+    codeHash: tagHash,
+    sentinelInstance: live(sentinel),
+    sentinelCode: null,
+    sentinelCodeHash: null,
+    pools: pools.map((address) => ({
+      address,
+      liveUntilLedgerSeq: live(address),
+    })),
+    minLedgersLeft: all.length ? Math.min(...all) - entries.latestLedger : null,
+    missing: [],
+  }
+}
+
+const tagHashOf = async (): Promise<string | null> => {
+  const h = (await read(tripwireId, 'tag_hash')) as Uint8Array | null
+  return h ? hex(h) : null
+}
+
