@@ -218,3 +218,52 @@ const tagHashOf = async (): Promise<string | null> => {
   return h ? hex(h) : null
 }
 
+export async function readStatus(): Promise<Sourced<StatusView>['data']> {
+  const [
+    status,
+    pending,
+    config,
+    tagHash,
+    identical,
+    versions,
+    owner,
+    pools,
+    sentinel,
+  ] = await Promise.all([
+    read(tripwireId, 'status').then(decodeStatus),
+    readPending(),
+    readConfig(),
+    tagHashOf(),
+    read(tripwireId, 'identical').then(Boolean),
+    read(tripwireId, 'versions').then((v) => (v as Array<number>).map(Number)),
+    read(tripwireId, 'get_owner').then((o) => (o ? String(o) : null)),
+    read(tripwireId, 'fleet') as Promise<Array<string>>,
+    read(tripwireId, 'sentinel').then(String),
+  ])
+  const entries = await readEntries(
+    [tripwireId, sentinel, ...pools],
+    tripwireId,
+    config.tag,
+  )
+  return {
+    deployed: true,
+    tripwire: tripwireId,
+    source: 'proofs',
+    latestLedger: entries.latestLedger,
+    status,
+    pending,
+    config,
+    tagHash,
+    identical,
+    versions,
+    owner,
+    sentinel,
+    ttl: ttlFrom(entries, pools, sentinel, tagHash),
+  }
+}
+
+const ratio = (v: unknown): Ratio => {
+  const [num, den] = v as [bigint, bigint]
+  return { num: num.toString(), den: den.toString() }
+}
+
