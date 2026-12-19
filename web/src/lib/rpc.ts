@@ -112,3 +112,72 @@ async function readConfig(): Promise<TripwireConfig> {
   }
 }
 
+async function readPending(): Promise<PendingPatch | null> {
+  const p = (await read(tripwireId, 'pending')) as {
+    hash: Uint8Array
+    version: string
+    eta: bigint
+  } | null
+  return p
+    ? { hash: hex(p.hash), version: p.version, eta: Number(p.eta) }
+    : null
+}
+
+const tagKey = (owner: string, tag: string) =>
+  xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({
+      contract: new Address(owner).toScAddress(),
+      key: xdr.ScVal.scvExecutableTag(tag),
+      durability: xdr.ContractDataDurability.persistent,
+    }),
+  )
+
+function describe(exe: xdr.ContractExecutable): Executable {
+  switch (exe.type) {
+    case 'contractExecutableExternalRef':
+      return {
+        type: 'externalRef',
+        owner: Address.fromScAddress(
+          exe.externalRef.executableOwner,
+        ).toString(),
+        tag: exe.externalRef.tag.toString(),
+      }
+    case 'contractExecutableWasm':
+      return { type: 'wasm', hash: hex(exe.wasmHash.value) }
+    default:
+      return { type: 'stellarAsset' }
+  }
+}
+
+interface Entries {
+  latestLedger: number
+  instances: Map<string, { executable: Executable; live: number | null }>
+  tagLive: number | null
+}
+
+async function readEntries(
+  ids: Array<string>,
+  owner: string,
+  tag: string,
+): Promise<Entries> {
+  const res = await server.getLedgerEntries(
+    ...ids.map((id) => new Contract(id).getFootprint()),
+    tagKey(owner, tag),
+  )
+  const instances: Entries['instances'] = new Map()
+  let tagLive: number | null = null
+  for (const e of res.entries) {
+    if (e.val.type !== 'contractData') continue
+    const d = e.val.contractData
+    if (d.val.type === 'scvContractInstance') {
+      instances.set(Address.fromScAddress(d.contract).toString(), {
+        executable: describe(d.val.instance.executable),
+        live: e.liveUntilLedgerSeq ?? null,
+      })
+    } else if (d.key.type === 'scvExecutableTag') {
+      tagLive = e.liveUntilLedgerSeq ?? null
+    }
+  }
+  return { latestLedger: res.latestLedger, instances, tagLive }
+}
+
