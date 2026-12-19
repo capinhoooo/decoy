@@ -357,3 +357,49 @@ export async function readFleet(): Promise<Sourced<FleetView>['data']> {
   }
 }
 
+export async function readCommitment(
+  hunter: string,
+  exploit: string,
+  salt: string,
+): Promise<CommitmentView> {
+  const bytes = xdr.ScVal.scvBytes(Buffer.from(salt.toLowerCase(), 'hex'))
+  const raw = (await read(tripwireId, 'commitment_of', [
+    addr(hunter),
+    addr(exploit),
+    bytes,
+  ])) as Uint8Array
+  const commitment = hex(raw)
+  const at = await read(tripwireId, 'committed_at', [
+    xdr.ScVal.scvBytes(Buffer.from(commitment, 'hex')),
+  ])
+  return {
+    tripwire: tripwireId,
+    commitment,
+    committedAt: at === null || at === undefined ? null : Number(at),
+  }
+}
+
+/** Wasm hash of a deployed contract, or a reason it has none. */
+export async function readExploitHash(
+  id: string,
+): Promise<
+  | { ok: true; hash: string }
+  | { ok: false; reason: 'invalid' | 'missing' | 'notWasm' }
+> {
+  if (!StrKey.isValidContract(id)) return { ok: false, reason: 'invalid' }
+  const res = await server.getLedgerEntries(new Contract(id).getFootprint())
+  for (const e of res.entries) {
+    if (e.val.type !== 'contractData') continue
+    const d = e.val.contractData
+    if (d.val.type !== 'scvContractInstance') continue
+    const exe = describe(d.val.instance.executable)
+    return exe.type === 'wasm'
+      ? { ok: true, hash: exe.hash }
+      : { ok: false, reason: 'notWasm' }
+  }
+  return { ok: false, reason: 'missing' }
+}
+
+export async function latestLedger(): Promise<number> {
+  return (await server.getLatestLedger()).sequence
+}
