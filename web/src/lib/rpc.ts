@@ -267,3 +267,93 @@ const ratio = (v: unknown): Ratio => {
   return { num: num.toString(), den: den.toString() }
 }
 
+export async function readFleet(): Promise<Sourced<FleetView>['data']> {
+  const [pools, config, status, tagHash, sentinel] = await Promise.all([
+    read(tripwireId, 'fleet') as Promise<Array<string>>,
+    readConfig(),
+    read(tripwireId, 'status').then(decodeStatus),
+    tagHashOf(),
+    read(tripwireId, 'sentinel').then(String),
+  ])
+  const [entries, versions] = await Promise.all([
+    readEntries([tripwireId, sentinel, ...pools], tripwireId, config.tag),
+    read(tripwireId, 'versions')
+      .then((v) => (v as Array<number>).map(Number))
+      .catch(() => null),
+  ])
+
+  const views = await Promise.all(
+    pools.map(async (address, index): Promise<PoolView> => {
+      const inst = entries.instances.get(address) ?? null
+      const exe = inst?.executable ?? null
+      const followsTag =
+        exe?.type === 'externalRef' &&
+        exe.owner === tripwireId &&
+        exe.tag === config.tag
+      const [hash, state, health, ckpt, paused, breached] =
+        await Promise.allSettled([
+          exe?.type === 'externalRef'
+            ? server
+                .getExternalRefWasmHash(
+                  new xdr.ContractExecutableExternalRef({
+                    executableOwner: new Address(exe.owner).toScAddress(),
+                    tag: exe.tag,
+                  }),
+                )
+                .then(hex)
+            : Promise.resolve(exe?.type === 'wasm' ? exe.hash : null),
+          read(address, 'state'),
+          read(address, 'decoy_health'),
+          read(tripwireId, 'checkpoint', [addr(address)]),
+          read(address, 'paused'),
+          read(tripwireId, 'is_breached', [addr(address)]),
+        ])
+      const ok = <T>(r: PromiseSettledResult<T>) =>
+        r.status === 'fulfilled' ? r.value : null
+      const s = ok(state) as [bigint, bigint, bigint] | null
+      const failed = [state, health, ckpt, paused, breached].some(
+        (r) => r.status === 'rejected',
+      )
+      return {
+        address,
+        index,
+        role: index === 0 ? 'decoy' : 'production',
+        executable: exe,
+        followsTag,
+        resolvedHash: ok(hash),
+        version: versions?.[index] || null,
+        state: s
+          ? {
+              reserveA: s[0].toString(),
+              reserveB: s[1].toString(),
+              totalShares: s[2].toString(),
+            }
+          : null,
+        health: health.status === 'fulfilled' ? ratio(health.value) : null,
+        checkpoint: ckpt.status === 'fulfilled' ? ratio(ckpt.value) : null,
+        paused: paused.status === 'fulfilled' ? Boolean(paused.value) : null,
+        breached:
+          breached.status === 'fulfilled' ? Boolean(breached.value) : null,
+        liveUntilLedgerSeq: inst?.live ?? null,
+        error: !inst
+          ? 'instance entry not found'
+          : failed
+            ? 'some reads failed'
+            : null,
+      }
+    }),
+  )
+
+  return {
+    deployed: true,
+    tripwire: tripwireId,
+    tag: { owner: tripwireId, name: config.tag },
+    tagHash,
+    latestLedger: entries.latestLedger,
+    status,
+    sentinel,
+    ttl: ttlFrom(entries, pools, sentinel, tagHash),
+    pools: views,
+  }
+}
+
