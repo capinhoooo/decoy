@@ -54,3 +54,61 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+async function read(
+  id: string,
+  method: string,
+  args: Array<xdr.ScVal> = [],
+): Promise<unknown> {
+  return slot(async () => {
+    const tx = new TransactionBuilder(new Account(contract.NULL_ACCOUNT, '0'), {
+      fee: BASE_FEE,
+      networkPassphrase: Networks.TESTNET,
+    })
+      .addOperation(new Contract(id).call(method, ...args))
+      .setTimeout(60)
+      .build()
+    const sim = await server.simulateTransaction(tx)
+    if (rpc.Api.isSimulationError(sim))
+      throw new Error(`${method}: ${sim.error}`)
+    if (!sim.result) throw new Error(`${method}: empty result`)
+    return scValToNative(sim.result.retval)
+  })
+}
+
+export const addr = (a: string) => new Address(a).toScVal()
+
+function decodeStatus(v: unknown): FleetStatus {
+  const [tag, reason, ledger] = v as [string, [string, string?]?, number?]
+  if (tag === 'Armed') return { state: 'armed' }
+  if (tag === 'Frozen' && reason) {
+    return {
+      state: 'frozen',
+      reason: reason[0] === 'Claimed' ? 'claimed' : 'breach',
+      by: String(reason[1] ?? ''),
+      ledger: Number(ledger),
+    }
+  }
+  throw new Error('unexpected status shape')
+}
+
+async function readConfig(): Promise<TripwireConfig> {
+  const c = (await read(tripwireId, 'config')) as {
+    tag: string
+    frozen_hash: Uint8Array
+    bounty_token: string
+    bounty: bigint
+    patch_delay_secs: bigint
+    registry: string
+    registry_name: string
+  }
+  return {
+    tag: c.tag,
+    frozenHash: hex(c.frozen_hash),
+    bountyToken: c.bounty_token,
+    bounty: c.bounty.toString(),
+    patchDelaySecs: Number(c.patch_delay_secs),
+    registry: c.registry,
+    registryName: c.registry_name,
+  }
+}
+
