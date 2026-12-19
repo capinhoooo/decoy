@@ -113,3 +113,87 @@ export interface Refusal {
   code: number
 }
 
+export interface Proofs {
+  network: string
+  generatedAt: string
+  contracts: {
+    tripwire: string
+    decoy: string
+    production: Array<string>
+    tokens: Record<string, string>
+    registry: string
+    previousDecoys: Array<string>
+  }
+  tag: { owner: string; name: string }
+  registryName: string
+  wasm: Record<string, string>
+  bounty: string
+  patchDelaySecs: number
+  admin: string
+  transactions: Array<TxProof>
+  demo: {
+    ranAt: string
+    hunter: string
+    exploit: string
+    greedy: string
+    claimTx: string
+    /** [reserveA, reserveB, totalShares] per pool, before and after the claim. */
+    before: Array<Array<string>>
+    after: { versions: Array<number>; states: Array<Array<string>> }
+    refusals: Array<Refusal>
+  }
+  lifecycle: {
+    ranAt: string
+    publishedVersion: string
+    patchedHash: string
+    newDecoy: string
+  }
+  breachDrill: {
+    tripwire: string
+    drainedPool: string
+    drainLedger: number
+    tripLedger: number
+    ledgersToFreeze: number
+    keeperIntervalSec: number
+    note: string
+  }
+  standaloneKeeperDrill: {
+    tripwire: string
+    drainLedger: number
+    tripLedger: number
+    ledgersToFreeze: number
+    command: string
+  }
+}
+
+export interface CommitmentView {
+  tripwire: string
+  commitment: string
+  committedAt: number | null
+}
+
+export interface ChainEvent {
+  id: string
+  contract: string
+  kind: string
+  data: Record<string, unknown>
+  ledger: number
+  txHash: string
+  ts: string
+}
+
+export interface Sourced<T> {
+  data: T
+  /** 'rpc' means the backend was unreachable and the browser read the chain directly. */
+  source: 'api' | 'rpc'
+}
+
+export interface Alert {
+  id: string
+  monitorId: string
+  severity: string
+  eventId: string | null
+  ledger: number
+  data: Record<string, unknown>
+  createdAt: string
+}
