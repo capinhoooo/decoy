@@ -41,3 +41,104 @@ export interface ErrorGuide {
   pool?: boolean
 }
 
+export const errorGuide: Array<ErrorGuide> = [
+  {
+    code: 1,
+    meaning: 'The fleet is frozen or patching.',
+    fix: 'Wait for the patch and a new decoy.',
+  },
+  {
+    code: 3,
+    meaning: 'Someone drained production directly.',
+    fix: 'Anyone can call trip_breach(pool).',
+  },
+  {
+    code: 4,
+    meaning: 'The decoy value per share did not fall.',
+    fix: 'Your exploit does not work yet.',
+  },
+  {
+    code: 5,
+    meaning: 'A production pool also moved.',
+    fix: 'Touch only the target.',
+  },
+  {
+    code: 7,
+    meaning: 'The pool is not below its checkpoint.',
+    fix: 'Nothing to trip.',
+  },
+  {
+    code: 10,
+    meaning: 'The tripwire holds less than the bounty.',
+    fix: 'Report it to the operator.',
+  },
+  {
+    code: 13,
+    meaning: 'No commit for this hunter, exploit and salt.',
+    fix: 'Commit first.',
+  },
+  {
+    code: 14,
+    meaning: 'The commit is in the current ledger.',
+    fix: 'Wait one ledger.',
+  },
+  {
+    code: 18,
+    meaning: 'Another hunter committed to this wasm first.',
+    fix: 'Write your own exploit.',
+  },
+  {
+    code: 19,
+    meaning: 'The exploit is not a plain Wasm contract.',
+    fix: 'Deploy it from your own wasm.',
+  },
+  {
+    code: 1000,
+    meaning: 'Pool error: the pool is frozen.',
+    fix: 'Withdraw still works.',
+    pool: true,
+  },
+]
+
+export interface DecodedError {
+  code: number | null
+  name: string | null
+  message: string
+}
+
+const CONTRACT_ERR = /Error\(Contract, #(\d+)\)/
+const AUTH_ERR = /Error\(Auth, [A-Za-z]+\)/
+
+/** Turns a simulation or host error string into a named error with a short hint. */
+export function decodeError(
+  raw: string,
+  map: ErrorMap,
+  scope: 'tripwire' | 'pool' = 'tripwire',
+): DecodedError {
+  const m = CONTRACT_ERR.exec(raw)
+  if (m?.[1]) {
+    const code = Number(m[1])
+    const table = code >= 1000 ? map.pool : map[scope]
+    const name = table[String(code)] ?? null
+    const hint = errorGuide.find((g) => g.code === code)
+    const label = name ? `#${code} ${name}` : `#${code}`
+    return {
+      code,
+      name,
+      message: hint ? `${label}. ${hint.meaning} ${hint.fix}` : label,
+    }
+  }
+  if (AUTH_ERR.test(raw)) {
+    return {
+      code: null,
+      name: 'Auth',
+      message:
+        'Authorization failed. If the exploit pulls tokens, it must pre-authorize the nested transfer with authorize_as_current_contract.',
+    }
+  }
+  return {
+    code: null,
+    name: null,
+    message: raw.replace(/\s+/g, ' ').slice(0, 240),
+  }
+}
