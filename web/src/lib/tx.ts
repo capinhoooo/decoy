@@ -73,3 +73,51 @@ export async function prepareCall(
   }
 }
 
+export interface Sent {
+  hash: string
+  ledger: number
+  status: 'SUCCESS' | 'FAILED'
+}
+
+export async function sendSigned(signedXdr: string): Promise<Sent> {
+  const tx = TransactionBuilder.fromXDR(signedXdr, Networks.TESTNET)
+  const sent = await server.sendTransaction(tx)
+  if (sent.status === 'ERROR')
+    throw new Error('The network rejected the transaction.')
+  const res = await server.pollTransaction(sent.hash, {
+    attempts: 30,
+    sleepStrategy: rpc.LinearSleepStrategy,
+  })
+  if (res.status === rpc.Api.GetTransactionStatus.NOT_FOUND) {
+    throw new Error(`Transaction ${sent.hash} was not found after waiting.`)
+  }
+  return {
+    hash: sent.hash,
+    ledger: res.ledger,
+    status:
+      res.status === rpc.Api.GetTransactionStatus.SUCCESS
+        ? 'SUCCESS'
+        : 'FAILED',
+  }
+}
+
+/** Native balance in stroops, or null when the account does not exist. */
+export async function readBalance(address: string): Promise<string | null> {
+  if (!StrKey.isValidEd25519PublicKey(address)) return null
+  const key = xdr.LedgerKey.account(
+    new xdr.LedgerKeyAccount({
+      accountId: Keypair.fromPublicKey(address).xdrPublicKey(),
+    }),
+  )
+  const res = await server.getLedgerEntries(key)
+  for (const e of res.entries) {
+    if (e.val.type === 'account') return e.val.account.balance.toString()
+  }
+  return null
+}
+
+export async function fundWithFriendbot(address: string): Promise<void> {
+  if (!StrKey.isValidEd25519PublicKey(address))
+    throw new Error('Not a G... account')
+  await server.fundAddress(address)
+}
