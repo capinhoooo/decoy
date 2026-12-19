@@ -64,3 +64,52 @@ export interface Ratio {
   den: string
 }
 
+export interface PoolView {
+  address: string
+  index: number
+  role: 'decoy' | 'production'
+  executable: Executable | null
+  followsTag: boolean
+  resolvedHash: string | null
+  version: number | null
+  state: { reserveA: string; reserveB: string; totalShares: string } | null
+  health: Ratio | null
+  checkpoint: Ratio | null
+  paused: boolean | null
+  breached: boolean | null
+  liveUntilLedgerSeq: number | null
+  error: string | null
+}
+
+export interface FleetView {
+  deployed: true
+  tripwire: string
+  tag: { owner: string; name: string }
+  tagHash: string | null
+  latestLedger: number
+  status: FleetStatus
+  sentinel: string
+  ttl: TtlReport
+  pools: Array<PoolView>
+}
+
+export interface NotDeployed {
+  deployed: false
+  status: string
+}
+
+export interface TxProof {
+  label: string
+  hash: string
+  ledger: number
+  createdAt: string
+  status: 'SUCCESS' | 'FAILED'
+}
+
+export interface Refusal {
+  label: string
+  expected: string
+  error: string
+  code: number
+}
+
