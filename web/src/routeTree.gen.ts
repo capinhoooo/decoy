@@ -47,3 +47,45 @@ const TimelineRoute = TimelineRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 
+export interface FileRoutesByFullPath {
+  '/': typeof IndexRoute
+  '/fleet': typeof FleetRoute
+  '/hunt': typeof HuntRoute
+  '/lp': typeof LpRoute
+  '/proofs': typeof ProofsRoute
+  '/timeline': typeof TimelineRoute
+}
+export interface FileRoutesByTo {
+  '/': typeof IndexRoute
+  '/fleet': typeof FleetRoute
+  '/hunt': typeof HuntRoute
+  '/lp': typeof LpRoute
+  '/proofs': typeof ProofsRoute
+  '/timeline': typeof TimelineRoute
+}
+export interface FileRoutesById {
+  __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
+  '/fleet': typeof FleetRoute
+  '/hunt': typeof HuntRoute
+  '/lp': typeof LpRoute
+  '/proofs': typeof ProofsRoute
+  '/timeline': typeof TimelineRoute
+}
+export interface FileRouteTypes {
+  fileRoutesByFullPath: FileRoutesByFullPath
+  fullPaths: '/' | '/fleet' | '/hunt' | '/lp' | '/proofs' | '/timeline'
+  fileRoutesByTo: FileRoutesByTo
+  to: '/' | '/fleet' | '/hunt' | '/lp' | '/proofs' | '/timeline'
+  id: '__root__' | '/' | '/fleet' | '/hunt' | '/lp' | '/proofs' | '/timeline'
+  fileRoutesById: FileRoutesById
+}
+export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
+  FleetRoute: typeof FleetRoute
+  HuntRoute: typeof HuntRoute
+  LpRoute: typeof LpRoute
+  ProofsRoute: typeof ProofsRoute
+  TimelineRoute: typeof TimelineRoute
+}
+
