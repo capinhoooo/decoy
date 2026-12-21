@@ -141,3 +141,70 @@ html:has(.theme-deep) {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
+.field-tide {
+  --disc: #4db6d6;
+  --wash: #e6f8ff;
+  background:
+    radial-gradient(90% 60% at 15% 0%, #1b6f92 0%, transparent 60%),
+    linear-gradient(165deg, #1a6c8e, #0f4b6a);
+}
+
+.field-deep {
+  --disc: #4db6d6;
+  --wash: #e6f8ff;
+  background:
+    radial-gradient(90% 60% at 85% 0%, #0f4764 0%, transparent 60%),
+    linear-gradient(170deg, #104e6f, #0b2a3d);
+}
+
+.field-abyss {
+  --disc: #2a93b8;
+  --wash: #e6f8ff;
+  background:
+    radial-gradient(80% 55% at 75% 0%, #0d3a52 0%, transparent 65%),
+    linear-gradient(170deg, #0b2a3d, #06192a);
+}
+
+.fld-mist {
+  --disc: #a9e4f7;
+  --wash: #ffffff;
+  background:
+    radial-gradient(60% 42% at 55% 66%, #ffffff 0%, transparent 70%),
+    linear-gradient(180deg, #e6f8ff, #c9ecf8);
+}
+
+.fld-sky {
+  --disc: #e6f8ff;
+  --wash: #ffffff;
+  background:
+    radial-gradient(70% 50% at 70% 70%, #e6f8ff 0%, transparent 65%),
+    linear-gradient(170deg, #a9e4f7, #7ccde6);
+}
+
+.fld-lagoon {
+  --disc: #a9e4f7;
+  --wash: #e6f8ff;
+  background:
+    radial-gradient(80% 55% at 20% 0%, #6cc6e0 0%, transparent 60%),
+    linear-gradient(170deg, #4db6d6, #22809f);
+}
+
+.air-disc {
+  background: radial-gradient(
+    circle closest-side,
+    var(--disc) 0 72%,
+    transparent 100%
+  );
+}
+
+/* A soft lamp beam, faded toward its far end. */
+.air-beam {
+  background: conic-gradient(
+    from 0deg,
+    rgba(230, 248, 255, 0.5) 0deg,
+    rgba(230, 248, 255, 0.18) 14deg,
+    transparent 28deg 332deg,
+    rgba(230, 248, 255, 0.18) 346deg
+  );
+  mask-image: radial-gradient(closest-side, #000 15%, transparent 100%);
+}
