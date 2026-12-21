@@ -169,3 +169,157 @@ function PoolTiles({ pools }: { pools: Array<PoolView> }) {
   )
 }
 
+function PoolTable({
+  pools,
+  latestLedger,
+}: {
+  pools: Array<PoolView>
+  latestLedger: number
+}) {
+  return (
+    <div className={tableShell}>
+      <table className="w-full min-w-[960px] text-left text-base">
+        <caption className="sr-only">Pools in the fleet</caption>
+        <thead>
+          <tr>
+            <th scope="col" className={th}>
+              Pool
+            </th>
+            <th scope="col" className={th}>
+              Executable
+            </th>
+            <th scope="col" className={th}>
+              Version
+            </th>
+            <th scope="col" className={cnm(th, 'text-right')}>
+              Value per share
+            </th>
+            <th scope="col" className={cnm(th, 'text-right')}>
+              Reserves A / B
+            </th>
+            <th scope="col" className={cnm(th, 'text-right')}>
+              Live until
+            </th>
+            <th scope="col" className={th}>
+              State
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {pools.map((p) => {
+            const h = p.health
+            const ck = p.checkpoint
+            const standing =
+              h && ck
+                ? BigInt(h.num) * BigInt(ck.den) ===
+                  BigInt(ck.num) * BigInt(h.den)
+                  ? 'at checkpoint'
+                  : ratioAtLeast(h, ck)
+                    ? 'above checkpoint'
+                    : 'below checkpoint'
+                : null
+            const exe = p.executable
+            return (
+              <tr key={p.address} className={row}>
+                <td className={td}>
+                  <span className="flex items-center gap-3">
+                    <IconDisc tone={p.role === 'decoy' ? 'sky' : 'abyss'}>
+                      {p.index}
+                    </IconDisc>
+                    <span>
+                      <span className="block text-abyss">
+                        Pool {p.index}{' '}
+                        <span className="text-sm text-deep">{p.role}</span>
+                      </span>
+                      <AddressLink value={p.address} className="text-xs" />
+                    </span>
+                  </span>
+                </td>
+                <td className={td}>
+                  {exe?.type === 'externalRef' ? (
+                    <span className="block font-mono text-xs">
+                      ExternalRef {'{'}{' '}
+                      <AddressLink value={exe.owner} className="text-xs" />,
+                      &quot;{exe.tag}&quot; {'}'}
+                      <span className="block text-deep">
+                        {p.followsTag
+                          ? 'follows the tag'
+                          : 'does not follow the tag'}
+                        {p.resolvedHash && (
+                          <>
+                            {' '}
+                            , <Hash value={p.resolvedHash} />
+                          </>
+                        )}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="font-mono text-xs">
+                      {exe?.type ?? 'unknown'}
+                    </span>
+                  )}
+                </td>
+                <td className={td}>{versionLabel(p.version)}</td>
+                <td className={cnm(td, 'text-right')}>
+                  {h ? (
+                    <span title={`${h.num} / ${h.den}`}>
+                      <span className="font-mono text-sm">
+                        {ratioDecimal(h.num, h.den)}
+                      </span>
+                      {ck && (
+                        <span className="block text-xs whitespace-nowrap text-deep">
+                          {standing}{' '}
+                          <span className="font-mono">
+                            {ratioDecimal(ck.num, ck.den)}
+                          </span>
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    'unknown'
+                  )}
+                </td>
+                <td className={cnm(td, 'text-right font-mono text-sm')}>
+                  {p.state
+                    ? `${formatUnits(p.state.reserveA)} / ${formatUnits(p.state.reserveB)}`
+                    : 'unknown'}
+                </td>
+                <td className={cnm(td, 'text-right')}>
+                  {p.liveUntilLedgerSeq === null ? (
+                    'unknown'
+                  ) : (
+                    <span
+                      title={`${(p.liveUntilLedgerSeq - latestLedger).toLocaleString('en-US')} ledgers left`}
+                    >
+                      {p.liveUntilLedgerSeq.toLocaleString('en-US')}
+                    </span>
+                  )}
+                </td>
+                <td className={td}>
+                  <span className="flex flex-wrap gap-1.5">
+                    <Pill
+                      tone={p.paused ? 'abyss' : 'sky'}
+                      className="px-3 py-1"
+                    >
+                      {p.paused === null
+                        ? 'unknown'
+                        : p.paused
+                          ? 'paused'
+                          : 'open'}
+                    </Pill>
+                    {p.breached && (
+                      <Pill tone="abyss" className="px-3 py-1">
+                        breached
+                      </Pill>
+                    )}
+                  </span>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
