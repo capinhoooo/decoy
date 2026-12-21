@@ -1,0 +1,68 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/manrope';
+
+@theme {
+  --color-mist: #e6f8ff;
+  --color-sky: #a9e4f7;
+  --color-lagoon: #4db6d6;
+  --color-tide: #1e7ea0;
+  --color-deep: #104e6f;
+  --color-abyss: #0b2a3d;
+  --color-white: #fdfeff;
+  --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --radius-card: 24px;
+}
+
+:root {
+  --page-bg: var(--color-mist);
+  --page-fg: var(--color-deep);
+  --page-head: var(--color-abyss);
+}
+
+@layer base {
+  html {
+    background: var(--page-bg);
+    color-scheme: light;
+  }
+
+  body {
+    margin: 0;
+    color: var(--page-fg);
+    font-family: var(--font-sans);
+    font-weight: 500;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    color: var(--page-head);
+    font-weight: 400;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-tide);
+    outline-offset: 3px;
+    border-radius: 8px;
+  }
+
+  ::selection {
+    background: var(--color-sky);
+    color: var(--color-abyss);
+  }
+
+  code,
+  pre {
+    font-family: var(--font-mono);
+  }
+}
+
+.h-display {
+  font-size: clamp(2.75rem, 7vw + 0.5rem, 5rem);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
