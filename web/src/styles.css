@@ -66,3 +66,78 @@
   letter-spacing: -0.025em;
 }
 
+.h-section {
+  font-size: clamp(2.125rem, 6.667vw, 6rem);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+.h-page {
+  font-size: clamp(2.5rem, 5.556vw, 5rem);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+.live-dot {
+  animation: pulse-dot 2.4s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot {
+    animation: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+html:has(.theme-deep) {
+  --page-bg: var(--color-deep);
+  --page-fg: var(--color-mist);
+  --page-head: var(--color-mist);
+}
+
+@keyframes chip-bob {
+  0%,
+  100% {
+    translate: 0 -6px;
+  }
+  50% {
+    translate: 0 8px;
+  }
+}
+
+.chip-bob {
+  animation: chip-bob 4.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip-bob {
+    animation: none;
+  }
+}
+
+.field {
+  --disc: #a9e4f7;
+  --wash: #e6f8ff;
+}
+
+.field::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.08;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
