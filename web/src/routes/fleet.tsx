@@ -323,3 +323,57 @@ function PoolTable({
   )
 }
 
+function FleetPage() {
+  const status = useStatus()
+  const fleet = useFleet()
+  const pools = fleet.data?.data.pools
+  return (
+    <PageShell>
+      <ExploreHeader before="The" after="fleet, live">
+        <StatusBadge status={status.data?.data.status} />
+        <SourceChip source={status.data?.source ?? fleet.data?.source} />
+        {status.data && (
+          <Pill tone="white">
+            ledger {status.data.data.latestLedger.toLocaleString('en-US')}
+          </Pill>
+        )}
+        {pools && <Pill tone="white">{pools.length} pools</Pill>}
+      </ExploreHeader>
+
+      {status.isError && !status.data ? (
+        <QueryError error={status.error} />
+      ) : status.data ? (
+        <TripwireCard status={status.data.data} />
+      ) : (
+        <Skeleton className="mb-8 h-64" />
+      )}
+
+      <Section id="tiles-title" title="Pools">
+        {fleet.isError && !fleet.data ? (
+          <QueryError error={fleet.error} />
+        ) : pools ? (
+          <PoolTiles pools={pools} />
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-3 lg:gap-8">
+            <Skeleton className="aspect-[427/571]" />
+            <Skeleton className="aspect-[427/571]" />
+            <Skeleton className="aspect-[427/571]" />
+          </div>
+        )}
+      </Section>
+
+      <Section id="table-title" title="Pool overview">
+        {pools && fleet.data ? (
+          <PoolTable
+            pools={pools}
+            latestLedger={fleet.data.data.latestLedger}
+          />
+        ) : (
+          <Skeleton className="h-[336px]" />
+        )}
+      </Section>
+
+      <KeeperPanel />
+    </PageShell>
+  )
+}
