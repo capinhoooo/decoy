@@ -122,3 +122,50 @@ function TripwireCard({ status }: { status: StatusView }) {
   )
 }
 
+function PoolTiles({ pools }: { pools: Array<PoolView> }) {
+  return (
+    <ul className="grid gap-5 sm:grid-cols-3 lg:gap-8">
+      {pools.map((p) => {
+        const decoy = p.role === 'decoy'
+        return (
+          <AirCard
+            key={p.address}
+            title={`Pool ${p.index}`}
+            fact={
+              <>
+                {decoy
+                  ? 'The decoy pool. The exploit runs here first.'
+                  : `Production pool ${p.index}. The claim never touched it.`}
+                <span className="mt-2 block text-base">
+                  <AddressLink
+                    value={p.address}
+                    className={
+                      p.index === 0
+                        ? 'text-base text-abyss decoration-abyss/40 hover:decoration-abyss'
+                        : 'text-base text-mist decoration-mist/40 hover:decoration-mist'
+                    }
+                  />
+                </span>
+              </>
+            }
+            tone={p.index === 0 ? 'light' : 'dark'}
+            scene={
+              <FleetPoolScene
+                pool={{
+                  index: p.index,
+                  role: p.role,
+                  version: versionLabel(p.version),
+                  paused: p.paused,
+                  reserves: p.state
+                    ? `${formatUnits(p.state.reserveA)} / ${formatUnits(p.state.reserveB)}`
+                    : 'unknown',
+                }}
+              />
+            }
+          />
+        )
+      })}
+    </ul>
+  )
+}
+
