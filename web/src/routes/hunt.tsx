@@ -180,3 +180,139 @@ function CommitmentForm() {
   )
 }
 
+function HuntPage() {
+  const proofs = useProofs()
+  const fleet = useFleet()
+  const errorMap = useErrorMap()
+  const decoy = fleet.data?.data.pools[0]?.address ?? proofs.contracts.decoy
+  const huntCards = useHuntCards(formatUnits(proofs.bounty))
+  return (
+    <div className="theme-deep">
+      <PageShell>
+        <section aria-labelledby="hunt-title" className="mb-16">
+          <SectionHeading
+            id="hunt-title"
+            before="Break the"
+            after="decoy, get paid on chain"
+            pill={{ label: 'How it works', to: '/timeline' }}
+          />
+          <CardRow label="Three steps" cards={huntCards} />
+        </section>
+
+        <Card className="mb-16">
+          <dl className="grid gap-x-12 lg:grid-cols-3">
+            <Kv label="Bounty" className="border-t-0">
+              {formatUnits(proofs.bounty)} XLM
+            </Kv>
+            <Kv label="Decoy (pool 0)" className="border-t-0">
+              <AddressLink value={decoy} />
+            </Kv>
+            <Kv label="Tripwire" className="border-t-0">
+              <AddressLink value={proofs.contracts.tripwire} />
+            </Kv>
+          </dl>
+        </Card>
+
+        <SectionTitle>Plugin commands</SectionTitle>
+        <ol className="mb-16 grid gap-6 lg:grid-cols-3">
+          {steps.map((s) => (
+            <li key={s.n}>
+              <Card className="flex h-full flex-col gap-4">
+                <span className="text-sm text-tide">{s.n}</span>
+                <h3 className="text-3xl tracking-[-0.03em]">{s.title}</h3>
+                <p className="flex-1 text-base leading-6">{s.body}</p>
+                <div className="flex flex-col gap-2">
+                  {s.cmds.map((c) => (
+                    <Cmd key={c}>{c}</Cmd>
+                  ))}
+                </div>
+              </Card>
+            </li>
+          ))}
+        </ol>
+
+        <SectionTitle>The hunter interface</SectionTitle>
+        <p className="mb-4 max-w-2xl">
+          Your contract exposes one function. The tripwire calls it with the
+          decoy as the target. It cannot call the tripwire back: the host
+          forbids re-entry.
+        </p>
+        <CodeBlock className="mb-16">{INTERFACE}</CodeBlock>
+
+        <SectionTitle>When a claim fails</SectionTitle>
+        <div className="mb-16 overflow-x-auto rounded-3xl bg-white p-2 sm:p-4">
+          <table className="w-full min-w-[640px] text-left text-base">
+            <caption className="sr-only">Claim error codes</caption>
+            <thead>
+              <tr className="text-sm text-deep/80">
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Code
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Name
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Meaning
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Fix
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {errorGuide
+                .filter((g) => tableCodes.includes(g.code))
+                .map((g) => (
+                  <tr
+                    key={g.code}
+                    className="min-h-16 border-t border-abyss/10 align-top transition-colors duration-[400ms] ease-spring hover:bg-mist"
+                  >
+                    <td className="px-4 py-3 font-mono text-abyss">
+                      #{g.code}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-sm text-abyss">
+                      {(g.pool ? errorMap.pool : errorMap.tripwire)[
+                        String(g.code)
+                      ] ?? 'Unknown'}
+                    </td>
+                    <td className="px-4 py-3 text-deep">{g.meaning}</td>
+                    <td className="px-4 py-3 text-deep">{g.fix}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+
+        <HuntFlow />
+
+        <SectionTitle>Commitment calculator</SectionTitle>
+        <p className="mb-4 max-w-2xl">
+          Computes what the tripwire stores for a commit, using its own
+          commitment_of. The server checks the same rules.
+        </p>
+        <CommitmentForm />
+        <section
+          aria-labelledby="help-title"
+          className="mt-8 mb-6 flex flex-col items-center rounded-3xl bg-lagoon px-6 py-16 text-center text-abyss sm:py-24"
+        >
+          <h2 id="help-title" className="h-section max-w-[760px] text-abyss">
+            Need{' '}
+            <DecoyMark
+              animate="loop"
+              className="inline-block h-[0.8em] w-auto align-[-0.02em] text-abyss"
+            />{' '}
+            help?
+          </h2>
+          <div className="mt-10 flex flex-col gap-3 sm:flex-row">
+            <LinkButton to="/proofs" variant="dark" size="lg">
+              Read the proofs
+            </LinkButton>
+            <LinkButton to="/fleet" variant="white" size="lg">
+              See the live fleet
+            </LinkButton>
+          </div>
+        </section>
+      </PageShell>
+    </div>
+  )
+}
