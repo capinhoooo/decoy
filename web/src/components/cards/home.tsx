@@ -606,3 +606,147 @@ function KeyScene() {
   )
 }
 
+function KeeperScene() {
+  const ref = useScene(
+    (tl) => {
+      tl.fromTo(
+        k('beam'),
+        { rotation: 0, opacity: 1 },
+        { rotation: 360, duration: 6, ease: 'none' },
+        0,
+      )
+      ;[0, 1, 2].forEach((i) => {
+        const at = 1 + i * 1.6
+        tl.to(
+          k(`w${i}`),
+          {
+            backgroundColor: '#a9e4f7',
+            scale: 1.06,
+            duration: 0.2,
+            ease: 'power2.out',
+          },
+          at,
+        ).to(
+          k(`w${i}`),
+          { backgroundColor: '#ffffff', scale: 1, duration: 0.6, ease: sine },
+          at + 0.5,
+        )
+      })
+      seq(tl, k('obj'), [
+        [3, { y: -6 }],
+        [3, { y: 0 }],
+      ])
+    },
+    6,
+    1.2,
+  )
+  return (
+    <Scene sceneRef={ref} className="field-abyss">
+      <span className="pointer-events-none absolute top-[38%] left-[62%] aspect-square w-[190%] -translate-x-1/2 -translate-y-1/2">
+        <span data-k="beam" className="air-beam block size-full opacity-0" />
+      </span>
+      <span
+        data-k="obj"
+        className="absolute top-[33%] left-[46%] block w-[32%]"
+      >
+        <Obj name="lighthouse" lazy />
+      </span>
+      {[0, 1, 2].map((i) => (
+        <Tag
+          key={i}
+          data-k={`w${i}`}
+          className="left-[7%]"
+          style={{ top: `${44 + i * 12}%` }}
+          icon={<Layers className="size-4" />}
+        >
+          Pool {i}
+        </Tag>
+      ))}
+    </Scene>
+  )
+}
+
+function RegistryScene({
+  name,
+  version,
+  hash,
+}: {
+  name: string
+  version: string
+  hash: string
+}) {
+  const ref = useScene(
+    (tl, q) => {
+      q(k('row')).forEach((el, i) => {
+        tl.fromTo(
+          el,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' },
+          0.2 + i * 0.3,
+        )
+      })
+      tl.fromTo(
+        k('seal'),
+        { y: -140, rotation: -20, scale: 1.2, opacity: 0 },
+        {
+          y: 0,
+          rotation: -8,
+          scale: 1,
+          opacity: 1,
+          duration: 0.35,
+          ease: 'power4.in',
+        },
+        1.3,
+      )
+        .to(k('seal'), { scaleY: 0.9, scaleX: 1.08, duration: 0.08 }, 1.65)
+        .to(
+          k('seal'),
+          { scaleY: 1, scaleX: 1, duration: 0.5, ease: 'elastic.out(1,0.4)' },
+          1.73,
+        )
+      pop(tl, k('card'), 1.65, 0.97)
+      tl.to([...q(k('row')), k('seal')], { opacity: 0, duration: 0.3 }, 4.2)
+    },
+    4.6,
+    2.6,
+  )
+  const rows: Array<[string, string]> = [
+    ['Name', name],
+    ['Wasm', hash],
+    ['Version', version],
+  ]
+  return (
+    <Scene sceneRef={ref} className="bg-sky">
+      <div
+        data-k="card"
+        className="absolute top-[36%] right-[8%] left-[8%] rounded-[28px] bg-white p-5 shadow-[0_18px_40px_rgba(11,42,61,0.2)]"
+      >
+        {rows.map(([a, b]) => (
+          <div
+            key={a}
+            data-k="row"
+            className="flex justify-between border-b border-sky py-3 text-lg last:border-0"
+          >
+            <span className="text-tide">{a}</span>
+            <span className="font-semibold text-abyss">{b}</span>
+          </div>
+        ))}
+      </div>
+      <span
+        data-k="seal"
+        className="absolute top-[66%] left-[56%] block w-[34%] opacity-0"
+      >
+        <Obj name="seal" lazy />
+      </span>
+      <Sparks
+        at={[
+          [44, 72, 18, 1.7],
+          [90, 64, 22, 1.75],
+          [70, 92, 14, 1.85],
+        ]}
+        className="text-white"
+      />
+    </Scene>
+  )
+}
+
