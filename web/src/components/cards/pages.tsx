@@ -85,3 +85,127 @@ function EnvelopeScene() {
   )
 }
 
+function PlugScene() {
+  const ref = useScene(
+    (tl) => {
+      tl.fromTo(
+        k('obj'),
+        { x: -70 },
+        { x: 0, duration: 0.8, ease: 'power3.inOut' },
+        0.3,
+      )
+        .fromTo(
+          k('flash'),
+          { opacity: 0, scale: 0.4 },
+          { opacity: 1, scale: 1.3, duration: 0.25, ease: 'power2.out' },
+          1.1,
+        )
+        .to(k('flash'), { opacity: 0, duration: 0.6 }, 1.35)
+        .to(k('obj'), { x: -70, duration: 0.8, ease: 'power3.inOut' }, 3.8)
+      pop(tl, k('socket'), 1.1, 1.06)
+      inOut(tl, k('ok'), 1.4, 1.8)
+    },
+    4.8,
+    2.0,
+  )
+  return (
+    <Scene sceneRef={ref} className="field-tide">
+      <div
+        data-k="socket"
+        className="absolute top-[47%] right-[8%] flex h-[18%] w-[22%] items-center justify-center gap-3 rounded-[22px] bg-abyss shadow-[0_10px_24px_rgba(5,20,32,0.35)]"
+      >
+        <span className="h-7 w-2.5 rounded-full bg-deep" />
+        <span className="h-7 w-2.5 rounded-full bg-deep" />
+      </div>
+      <span
+        data-k="flash"
+        className="absolute top-[42%] right-[18%] aspect-square w-[28%] rounded-full bg-[radial-gradient(closest-side,#ffffff,rgba(169,228,247,0.5)_50%,transparent)] opacity-0"
+      />
+      <span data-k="obj" className="absolute top-[38%] left-[8%] block w-[58%]">
+        <Obj name="plug" />
+      </span>
+      <Tag
+        data-k="ok"
+        className="bottom-[12%] left-[8%] opacity-0"
+        icon={<BadgeCheck className="size-4" />}
+      >
+        Deployed, one ledger on
+      </Tag>
+      <Sparks
+        at={[
+          [70, 40, 18, 1.15],
+          [88, 70, 14, 1.25],
+        ]}
+      />
+    </Scene>
+  )
+}
+
+function VaultScene({ bounty }: { bounty: string }) {
+  const ref = useScene(
+    (tl, q) => {
+      tl.set(
+        k('obj'),
+        { transformPerspective: 900, transformOrigin: '8% 50%' },
+        0,
+      )
+        .to(
+          k('obj'),
+          { rotationY: -38, duration: 0.9, ease: 'power3.inOut' },
+          0.4,
+        )
+        .fromTo(
+          k('glow'),
+          { opacity: 0, scale: 0.6 },
+          { opacity: 1, scale: 1, duration: 0.8, ease: 'power2.out' },
+          0.7,
+        )
+        .to(
+          k('obj'),
+          { rotationY: 0, duration: 0.9, ease: 'power3.inOut' },
+          3.7,
+        )
+        .to(k('glow'), { opacity: 0, duration: 0.6 }, 3.7)
+      tl.fromTo(
+        k('big'),
+        { opacity: 0, y: 14 },
+        { opacity: 1, y: 0, duration: 0.45, ease: 'back.out(2)' },
+        1.1,
+      ).to(k('big'), { opacity: 0, duration: 0.3 }, 3.6)
+      count(tl, q(k('amt')), 0, Number(bounty.replace(/,/g, '')) || 0, 1.1, 0.9)
+    },
+    4.8,
+    2.2,
+  )
+  return (
+    <Scene sceneRef={ref} className="field-abyss">
+      <span
+        data-k="glow"
+        className="absolute top-[32%] left-[30%] aspect-square w-[60%] rounded-full bg-[radial-gradient(closest-side,#e6f8ff,rgba(77,182,214,0.5)_50%,transparent)] opacity-0"
+      />
+      <span
+        data-k="obj"
+        className="absolute top-[30%] left-[30%] block w-[56%]"
+      >
+        <Obj name="vault" />
+      </span>
+      <div
+        data-k="big"
+        className="absolute bottom-[8%] left-[8%] text-mist opacity-0"
+      >
+        <p className="text-[72px] leading-none font-semibold tracking-tight">
+          +<span data-k="amt">{bounty}</span>
+        </p>
+        <p className="text-lg">XLM to the hunter</p>
+      </div>
+      <Sparks
+        at={[
+          [30, 40, 20, 1.2],
+          [80, 36, 14, 1.35],
+          [60, 70, 18, 1.5],
+        ]}
+      />
+    </Scene>
+  )
+}
+
