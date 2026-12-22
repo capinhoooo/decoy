@@ -499,3 +499,88 @@ function DuckScene({ pool }: { pool: PoolFacts }) {
   )
 }
 
+function CoinsScene({ pool }: { pool: PoolFacts }) {
+  const ref = useScene(
+    (tl) => {
+      tl.set(k('obj'), { transformPerspective: 800 }, 0)
+      seq(tl, k('obj'), [
+        [1.2, { y: -10, rotationY: 14 }],
+        [1.2, { y: 0, rotationY: -10 }],
+        [1.2, { y: -6, rotationY: 6 }],
+        [1.2, { y: 0, rotationY: 0 }],
+      ])
+      inOut(tl, k('res'), 0.5, 3.2, { x: -14, scale: 0.94 })
+      seq(tl, '[data-disc]', [
+        [2.4, { xPercent: -18, opacity: 0.9 }],
+        [2.4, { xPercent: 0, opacity: 0.7 }],
+      ])
+    },
+    4.8,
+    1.6,
+  )
+  return (
+    <Scene sceneRef={ref} className="field-deep">
+      <Disc className="top-[28%] -right-[30%] w-[110%] opacity-70" />
+      <span
+        data-k="obj"
+        className="absolute top-[36%] left-[30%] block w-[60%]"
+      >
+        <Obj name="coins" />
+      </span>
+      <Tag
+        data-k="res"
+        className="bottom-[10%] left-[8%] opacity-0"
+        icon={<Coins className="size-4" />}
+      >
+        Reserves {pool.reserves}
+      </Tag>
+    </Scene>
+  )
+}
+
+function DropsScene({ pool }: { pool: PoolFacts }) {
+  const ref = useScene(
+    (tl, q) => {
+      q(k('d')).forEach((el, i) => {
+        tl.to(
+          el,
+          { y: -14, duration: 0.5, ease: sine, yoyo: true, repeat: 1 },
+          0.2 + i * 0.18,
+        )
+      })
+      seq(tl, k('obj'), [
+        [2, { y: -8 }],
+        [2, { y: 0 }],
+      ])
+      inOut(tl, k('v'), 0.6, 2.8, { y: 12, scale: 0.94 })
+    },
+    4,
+    1.6,
+  )
+  return (
+    <Scene sceneRef={ref} className="field-abyss">
+      <span
+        data-k="obj"
+        className="absolute top-[44%] left-[24%] block w-[68%]"
+      >
+        <Obj name="pools" />
+      </span>
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          data-k="d"
+          className="absolute top-[38%] size-3 rounded-full bg-sky"
+          style={{ left: `${40 + i * 14}%` }}
+        />
+      ))}
+      <Tag
+        data-k="v"
+        className="bottom-[10%] left-[8%] opacity-0"
+        icon={<Layers className="size-4" />}
+      >
+        Version {pool.version}
+      </Tag>
+    </Scene>
+  )
+}
+
