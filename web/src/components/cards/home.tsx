@@ -1061,3 +1061,130 @@ function AuditScene() {
   )
 }
 
+function useData() {
+  const p = useProofs()
+  const ledger = (re: RegExp) =>
+    p.transactions.find((t) => re.test(t.label))?.ledger ?? 0
+  return {
+    p,
+    bounty: formatUnits(p.bounty),
+    commit: ledger(/^commit \(hunter\)/),
+    deploy: ledger(/^deploy exploit/),
+  }
+}
+
+/** Row 1. Every value comes from the recorded proofs. */
+export function useClaimFlow(): Array<RowCard> {
+  const { p, bounty, commit, deploy } = useData()
+  return [
+    {
+      title: 'Commit',
+      tone: 'light',
+      fact: 'The first hunter to commit to an exploit owns it.',
+      scene: <CommitScene ledger={commit} />,
+    },
+    {
+      title: 'Deploy',
+      fact: 'Your exploit goes on chain one ledger after the commit.',
+      scene: <DeployScene ledger={deploy} />,
+    },
+    {
+      title: 'Claim',
+      fact: `One call drains the decoy and pays ${bounty} XLM.`,
+      scene: <ClaimScene bounty={bounty} />,
+    },
+    {
+      title: 'Freeze',
+      tone: 'light',
+      fact: 'Swap and deposit refuse. LP withdraw stays open.',
+      scene: <FreezeScene versions={p.demo.after.versions} />,
+    },
+    {
+      title: 'LP exit',
+      tone: 'light',
+      fact: 'Swaps refuse with #1000. Withdraw keeps working.',
+      scene: <ExitScene />,
+    },
+  ]
+}
+
+/** Row 2. The hunter kit. */
+export function useHunterKit(): Array<RowCard> {
+  const { p, bounty } = useData()
+  const state = useStatus().data?.data.status.state
+  return [
+    {
+      title: 'Plugin',
+      fact: 'stellar decoy hunt commits, deploys, simulates and claims.',
+      scene: (
+        <PluginScene
+          bounty={bounty}
+          live={state === 'frozen' ? 'frozen' : 'armed'}
+        />
+      ),
+    },
+    {
+      title: 'Skill',
+      tone: 'light',
+      fact: 'The decoy-hunter Stellar Skill drives an agent end to end.',
+      scene: <SkillScene />,
+    },
+    {
+      title: 'Reference exploit',
+      fact: 'stellar decoy scaffold copies it. Change what run does.',
+      scene: <KeyScene />,
+    },
+    {
+      title: 'Keeper',
+      fact: 'Anyone can trip a breach. The fleet freezes in ledgers.',
+      scene: <KeeperScene />,
+    },
+    {
+      title: 'Registry',
+      tone: 'light',
+      fact: 'Patches come only from hashes the Registry lists.',
+      scene: (
+        <RegistryScene
+          name={p.registryName}
+          version={p.lifecycle.publishedVersion}
+          hash={shorten(p.lifecycle.patchedHash, 4, 4)}
+        />
+      ),
+    },
+  ]
+}
+
+/** Row 3. Patched by the Registry. */
+export function useSafeguards(): Array<RowCard> {
+  const { p } = useData()
+  const ttl = useStatus().data?.data.ttl.minLedgersLeft
+  return [
+    {
+      title: 'Timelock',
+      tone: 'light',
+      fact: `A patch waits ${p.patchDelaySecs} seconds before it can apply.`,
+      scene: <TimelockScene delay={p.patchDelaySecs} />,
+    },
+    {
+      title: 'Registry gate',
+      fact: 'Only a hash the Registry lists for that version applies.',
+      scene: <GateScene hash={shorten(p.lifecycle.patchedHash, 6, 4)} />,
+    },
+    {
+      title: 'Keeper drill',
+      fact: 'A thief drains production. The keeper trips the fleet.',
+      scene: <DrillScene ledgers={p.breachDrill.ledgersToFreeze} />,
+    },
+    {
+      title: 'Keepalive',
+      fact: 'Anyone can bump TTLs. No key from us is involved.',
+      scene: <KeepaliveScene ttl={typeof ttl === 'number' ? ttl : undefined} />,
+    },
+    {
+      title: 'Audit',
+      tone: 'light',
+      fact: 'An AI security review found two High issues. Both are fixed and tested.',
+      scene: <AuditScene />,
+    },
+  ]
+}
