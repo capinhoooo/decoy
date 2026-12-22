@@ -124,3 +124,73 @@ export function pop(tl: TL, target: string, at: number, s = 1.08) {
   )
 }
 
+/** Counts the text of each matched element from `from` to `to`. */
+export function count(
+  tl: TL,
+  els: Array<HTMLElement>,
+  from: number,
+  to: number,
+  at: number,
+  d: number,
+  ease = 'power2.out',
+) {
+  const o = { v: from }
+  const paint = () => {
+    for (const el of els)
+      el.textContent = Math.round(o.v).toLocaleString('en-US')
+  }
+  tl.fromTo(
+    o,
+    { v: from },
+    { v: to, duration: d, ease, onUpdate: paint, onStart: paint },
+    at,
+  )
+}
+
+/** Shows a hidden element with a spring, then hides it again. */
+export function inOut(
+  tl: TL,
+  target: string,
+  at: number,
+  hold: number,
+  from: gsap.TweenVars = { y: 12, scale: 0.92 },
+) {
+  tl.fromTo(
+    target,
+    { opacity: 0, ...from },
+    {
+      opacity: 1,
+      y: 0,
+      x: 0,
+      scale: 1,
+      duration: 0.45,
+      ease: 'back.out(2.2)',
+    },
+    at,
+  ).to(
+    target,
+    { opacity: 0, ...from, duration: 0.3, ease: 'power2.in' },
+    at + 0.45 + hold,
+  )
+}
+
+export function Scene({
+  sceneRef,
+  className,
+  children,
+}: {
+  sceneRef: React.RefObject<HTMLDivElement | null>
+  className: string
+  children: React.ReactNode
+}) {
+  return (
+    <div
+      ref={sceneRef}
+      aria-hidden="true"
+      className={cnm('absolute inset-0 overflow-hidden', className)}
+    >
+      {children}
+    </div>
+  )
+}
+
