@@ -194,3 +194,58 @@ export function Scene({
   )
 }
 
+/** Soft airbrushed disc that drifts behind the object. */
+export function Disc({ className }: { className: string }) {
+  return (
+    <span
+      data-disc
+      className={cnm(
+        'air-disc pointer-events-none absolute aspect-square blur-[40px]',
+        className,
+      )}
+    />
+  )
+}
+
+/** Airbrush object layer, placed in percent of the card. */
+export function Obj({
+  name,
+  left,
+  top,
+  width,
+  lazy,
+  id = 'obj',
+}: {
+  name: ObjName
+  /** Without a placement the image fills its wrapper, which then owns the motion. */
+  left?: number
+  top?: number
+  width?: number
+  lazy?: boolean
+  id?: string
+}) {
+  const [w, h] = OBJ_DIMS[name]
+  const placed = width !== undefined
+  return (
+    <img
+      data-o={id}
+      src={`/art/obj/${name}.webp`}
+      alt=""
+      width={w}
+      height={h}
+      loading={lazy ? 'lazy' : undefined}
+      decoding="async"
+      draggable={false}
+      className={cnm(
+        'h-auto select-none drop-shadow-[0_16px_26px_rgba(5,20,32,0.28)]',
+        placed ? 'absolute' : 'block w-full',
+      )}
+      style={
+        placed
+          ? { left: `${left ?? 0}%`, top: `${top ?? 0}%`, width: `${width}%` }
+          : undefined
+      }
+    />
+  )
+}
+
