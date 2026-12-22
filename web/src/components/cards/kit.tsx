@@ -79,3 +79,48 @@ export function useScene(
   return ref
 }
 
+/** Sparkles pop 0 to 1 to 0 over 0.5 s at their data-at time. */
+function sparkle(tl: TL, q: Q) {
+  const sparks = q('[data-spark]')
+  if (!sparks.length) return
+  tl.set(sparks, { scale: 0, opacity: 1, rotation: 0 }, 0)
+  for (const el of sparks) {
+    const at = Number(el.dataset.at)
+    tl.to(
+      el,
+      { scale: 1, rotation: 45, duration: 0.25, ease: 'back.out(2)' },
+      at,
+    )
+      .to(
+        el,
+        { scale: 0, rotation: 90, duration: 0.25, ease: 'power2.in' },
+        at + 0.25,
+      )
+      .set(el, { rotation: 0 }, at + 0.5)
+  }
+}
+
+/** Tweens one target through consecutive steps starting at `at`. */
+export function seq(
+  tl: TL,
+  target: string,
+  steps: Array<[number, gsap.TweenVars]>,
+  at = 0,
+  ease = sine,
+) {
+  let t = at
+  for (const [d, v] of steps) {
+    tl.to(target, { ease, ...v, duration: d }, t)
+    t += d
+  }
+}
+
+/** A quick press and spring back. */
+export function pop(tl: TL, target: string, at: number, s = 1.08) {
+  tl.to(target, { scale: s, duration: 0.16, ease: 'power2.out' }, at).to(
+    target,
+    { scale: 1, duration: 0.5, ease: 'back.out(3)' },
+    at + 0.16,
+  )
+}
+
