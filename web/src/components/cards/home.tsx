@@ -750,3 +750,113 @@ function RegistryScene({
   )
 }
 
+/* Row 3: the safeguards. */
+
+function TimelockScene({ delay }: { delay: number }) {
+  const ref = useScene(
+    (tl, q) => {
+      tl.fromTo(
+        k('obj'),
+        { rotation: 0 },
+        { rotation: 180, duration: 0.8, ease: 'power3.inOut' },
+        0.2,
+      )
+      count(tl, q(k('sec')), delay, 0, 1, 3.6, 'none')
+      inOut(tl, k('go'), 4.7, 0.9, { y: 12, scale: 0.92 })
+    },
+    6,
+    2.4,
+  )
+  return (
+    <Scene sceneRef={ref} className="fld-mist">
+      <span
+        data-k="obj"
+        className="absolute top-[30%] left-[58%] block w-[26%]"
+      >
+        <Obj name="hourglass" lazy />
+      </span>
+      <div className="absolute bottom-[12%] left-[8%] text-abyss">
+        <p className="text-[96px] leading-none font-semibold tracking-tight">
+          <span data-k="sec">{delay}</span>
+          <span className="ml-1 text-3xl text-tide">s</span>
+        </p>
+        <p className="mt-2 text-lg text-tide">before a patch can apply</p>
+      </div>
+      <Tag
+        dark
+        data-k="go"
+        className="top-[40%] left-[8%] opacity-0"
+        icon={<Timer className="size-4" />}
+      >
+        apply_patch ready
+      </Tag>
+    </Scene>
+  )
+}
+
+function GateScene({ hash }: { hash: string }) {
+  const ref = useScene(
+    (tl) => {
+      tl.fromTo(
+        k('scan'),
+        { xPercent: -120, opacity: 1 },
+        { xPercent: 420, duration: 1.2, ease: 'power2.inOut' },
+        0.3,
+      )
+      ;['c0', 'c1'].forEach((c, i) => {
+        tl.fromTo(
+          k(c),
+          { scale: 0, opacity: 0 },
+          { scale: 1, opacity: 1, duration: 0.35, ease: 'back.out(3)' },
+          0.9 + i * 0.25,
+        ).to(k(c), { opacity: 0, scale: 0.6, duration: 0.3 }, 3.8)
+      })
+      inOut(tl, k('ok'), 1.6, 1.9)
+    },
+    4.4,
+    2.3,
+  )
+  const row =
+    'relative flex items-center justify-between rounded-2xl bg-white px-5 py-4 text-abyss'
+  return (
+    <Scene sceneRef={ref} className="bg-abyss">
+      <div className="absolute top-[36%] right-[8%] left-[8%] space-y-3 overflow-hidden rounded-[28px] p-0">
+        {[
+          ['Proposed', 'c0'],
+          ['Registry', 'c1'],
+        ].map(([label, c]) => (
+          <div key={label} className={row}>
+            <span>
+              <span className="block text-sm text-tide">{label}</span>
+              <span className="font-mono text-lg font-semibold">{hash}</span>
+            </span>
+            <span
+              data-k={c}
+              className="flex size-9 items-center justify-center rounded-full bg-lagoon opacity-0"
+            >
+              <Check className="size-5" />
+            </span>
+          </div>
+        ))}
+        <span
+          data-k="scan"
+          className="pointer-events-none absolute inset-y-0 left-0 w-1/4 bg-[linear-gradient(90deg,transparent,rgba(169,228,247,0.75),transparent)] opacity-0"
+        />
+      </div>
+      <Tag
+        data-k="ok"
+        className="bottom-[12%] left-[8%] opacity-0"
+        icon={<ShieldCheck className="size-4" />}
+      >
+        Listed, patch applies
+      </Tag>
+      <Sparks
+        at={[
+          [80, 70, 20, 1.7],
+          [60, 84, 14, 1.8],
+        ]}
+      />
+    </Scene>
+  )
+}
+
