@@ -647,3 +647,134 @@ function FaucetScene({ pool }: { pool: PoolFacts }) {
 
 const RAIN = [14, 26, 40, 56, 70, 84]
 
+function UmbrellaScene({ pool }: { pool: PoolFacts }) {
+  const ref = useScene(
+    (tl, q) => {
+      q(k('rain')).forEach((el, i) => {
+        const at = (i * 0.37) % 1.6
+        tl.fromTo(
+          el,
+          { y: -20, opacity: 0.9 },
+          { y: 120, duration: 0.7, ease: 'power1.in' },
+          at,
+        )
+          .to(
+            el,
+            { y: 90, opacity: 0, duration: 0.3, ease: 'power2.out' },
+            at + 0.7,
+          )
+          .fromTo(
+            el,
+            { y: -20, opacity: 0.9 },
+            { y: 120, duration: 0.7, ease: 'power1.in' },
+            at + 2,
+          )
+          .to(
+            el,
+            { y: 90, opacity: 0, duration: 0.3, ease: 'power2.out' },
+            at + 2.7,
+          )
+      })
+      seq(tl, k('obj'), [
+        [2, { rotation: -4, y: -4 }],
+        [2, { rotation: 0, y: 0 }],
+      ])
+      inOut(tl, k('ok'), 0.8, 2.6, { y: 12, scale: 0.94 })
+    },
+    4,
+    1.9,
+  )
+  return (
+    <Scene sceneRef={ref} className="fld-lagoon">
+      {RAIN.map((x) => (
+        <span
+          key={x}
+          data-k="rain"
+          className="absolute top-[30%] h-5 w-1 rounded-full bg-mist/80 opacity-0"
+          style={{ left: `${x}%` }}
+        />
+      ))}
+      <span
+        data-k="obj"
+        className="absolute top-[34%] left-[24%] block w-[52%]"
+      >
+        <Obj name="umbrella" />
+      </span>
+      <Tag
+        data-k="ok"
+        className="bottom-[9%] left-[8%] opacity-0"
+        icon={<Check className="size-4" />}
+      >
+        Withdraw, always open
+      </Tag>
+      <Tag
+        dark
+        className="top-[30%] right-[6%]"
+        icon={<Layers className="size-4" />}
+      >
+        Swap, {swapState(pool.paused)}
+      </Tag>
+    </Scene>
+  )
+}
+
+function DoorScene({ pool }: { pool: PoolFacts }) {
+  const ref = useScene(
+    (tl) => {
+      seq(
+        tl,
+        k('glow'),
+        [
+          [1.2, { opacity: 1, scale: 1.15 }],
+          [1.2, { opacity: 0.5, scale: 1 }],
+          [1.2, { opacity: 1, scale: 1.1 }],
+          [1, { opacity: 0, scale: 1 }],
+        ],
+        0.2,
+      )
+      tl.fromTo(
+        k('walk'),
+        { x: -60, opacity: 0 },
+        { x: 40, opacity: 1, duration: 1.4, ease: 'power2.out' },
+        0.6,
+      ).to(
+        k('walk'),
+        { x: 90, opacity: 0, duration: 0.6, ease: 'power2.in' },
+        3.2,
+      )
+    },
+    4.8,
+    1.9,
+  )
+  return (
+    <Scene sceneRef={ref} className="field-deep">
+      <span
+        data-k="glow"
+        className="absolute top-[30%] left-[34%] aspect-square w-[56%] rounded-full bg-[radial-gradient(closest-side,#e6f8ff,rgba(169,228,247,0.4)_50%,transparent)] opacity-0"
+      />
+      <span className="absolute top-[30%] left-[44%] block w-[32%]">
+        <Obj name="door" />
+      </span>
+      <Tag
+        data-k="walk"
+        className="bottom-[10%] left-[8%] opacity-0"
+        icon={<Check className="size-4" />}
+      >
+        LP leaves with the funds
+      </Tag>
+      <Tag
+        dark
+        className="top-[34%] left-[6%]"
+        icon={<Layers className="size-4" />}
+      >
+        Swap, {swapState(pool.paused)}
+      </Tag>
+    </Scene>
+  )
+}
+
+export function LpPoolScene({ pool }: { pool: PoolFacts }) {
+  if (pool.index === 0) return <FaucetScene pool={pool} />
+  if (pool.index === 1) return <UmbrellaScene pool={pool} />
+  return <DoorScene pool={pool} />
+}
