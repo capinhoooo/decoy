@@ -329,3 +329,15 @@ function Flow() {
   )
 }
 
+export default function HuntFlow() {
+  return (
+    <section aria-labelledby="flow-title">
+      <SectionTitle>
+        <span id="flow-title">Hunt from the browser</span>
+      </SectionTitle>
+      <WalletScope>
+        <Flow />
+      </WalletScope>
+    </section>
+  )
+}
