@@ -282,3 +282,153 @@ function ClaimScene({ bounty }: { bounty: string }) {
   )
 }
 
+function FreezeScene({ versions }: { versions: Array<number> }) {
+  const ref = useScene(
+    (tl) => {
+      seq(
+        tl,
+        k('obj'),
+        [
+          [0.06, { x: -5 }],
+          [0.06, { x: 5 }],
+          [0.06, { x: -4 }],
+          [0.06, { x: 3 }],
+          [0.1, { x: 0 }],
+        ],
+        0.3,
+        'none',
+      )
+      tl.fromTo(
+        k('frost'),
+        { opacity: 0, scale: 0.6 },
+        { opacity: 1, scale: 1.25, duration: 0.7, ease: 'power2.out' },
+        0.6,
+      ).to(k('frost'), { opacity: 0, duration: 1.2, ease: sine }, 1.4)
+      pop(tl, k('obj'), 0.6, 1.06)
+      versions.slice(0, 3).forEach((_, i) =>
+        inOut(tl, k(`p${i}`), 1 + i * 0.25, 2.6 - i * 0.25, {
+          x: -16,
+          scale: 0.94,
+        }),
+      )
+      seq(
+        tl,
+        k('obj'),
+        [
+          [2.4, { y: -8 }],
+          [2.2, { y: 0 }],
+        ],
+        0.6,
+      )
+    },
+    5.2,
+    2.2,
+  )
+  return (
+    <Scene sceneRef={ref} className="fld-mist">
+      <span
+        data-k="frost"
+        className="absolute top-[30%] left-[22%] aspect-square w-[70%] rounded-full bg-[radial-gradient(closest-side,#ffffff,rgba(169,228,247,0.6)_55%,transparent)] opacity-0"
+      />
+      <span
+        data-k="obj"
+        className="absolute top-[30%] left-[40%] block w-[48%]"
+      >
+        <Obj name="icelock" />
+      </span>
+      {versions.slice(0, 3).map((v, i) => (
+        <Tag
+          key={i}
+          dark
+          data-k={`p${i}`}
+          className="left-[7%] opacity-0"
+          style={{ top: `${62 + i * 11}%` }}
+          icon={<Layers className="size-4" />}
+        >
+          Pool {i} frozen, v{v}
+        </Tag>
+      ))}
+      <Sparks
+        at={[
+          [30, 34, 16, 0.7],
+          [86, 40, 22, 0.8],
+          [26, 56, 12, 0.9],
+        ]}
+        className="text-tide"
+      />
+    </Scene>
+  )
+}
+
+function ExitScene() {
+  const ref = useScene(
+    (tl) => {
+      tap(tl, 'tap1', 0.3)
+      seq(
+        tl,
+        k('swap'),
+        [
+          [0.06, { x: -8 }],
+          [0.06, { x: 8 }],
+          [0.06, { x: -6 }],
+          [0.06, { x: 4 }],
+          [0.1, { x: 0 }],
+        ],
+        0.65,
+        'none',
+      )
+      inOut(tl, k('no'), 0.7, 1, { y: -14, scale: 0.9 })
+      tap(tl, 'tap2', 2.2)
+      pop(tl, k('wd'), 2.5, 0.95)
+      inOut(tl, k('ok'), 2.6, 1.3, { y: -14, scale: 0.9 })
+      seq(tl, k('buoy'), [
+        [2.4, { y: -10, rotation: 8 }],
+        [2.4, { y: 0, rotation: 0 }],
+      ])
+    },
+    4.8,
+    3.0,
+  )
+  return (
+    <Scene sceneRef={ref} className="bg-lagoon">
+      <span
+        data-k="buoy"
+        className="absolute top-[20%] right-[6%] block w-[30%]"
+      >
+        <Obj name="lifebuoy" lazy />
+      </span>
+      <div className="absolute top-[46%] right-[8%] -bottom-[8%] left-[8%] rounded-[36px] bg-white p-5 shadow-[0_18px_40px_rgba(11,42,61,0.3)]">
+        <p className="text-sm font-semibold text-tide">Your position</p>
+        <div
+          data-k="swap"
+          className="mt-4 rounded-2xl bg-mist px-5 py-4 text-lg font-semibold text-abyss/40 line-through"
+        >
+          Swap
+        </div>
+        <div
+          data-k="wd"
+          className="mt-3 rounded-2xl bg-abyss px-5 py-4 text-lg font-semibold text-mist"
+        >
+          Withdraw
+        </div>
+      </div>
+      <Tap id="tap1" className="top-[59%] left-[60%]" />
+      <Tap id="tap2" className="top-[73%] left-[60%]" />
+      <Tag dark data-k="no" className="top-[37%] left-[8%] opacity-0">
+        Refused, #1000
+      </Tag>
+      <Tag
+        data-k="ok"
+        className="top-[37%] left-[8%] opacity-0"
+        icon={<Check className="size-4" />}
+      >
+        Withdrawn
+      </Tag>
+    </Scene>
+  )
+}
+
+/* Row 2: the hunter kit. */
+
+const STEPS = ['commit', 'deploy', 'simulate', 'claim']
+
