@@ -121,3 +121,164 @@ function CommitScene({ ledger }: { ledger: number }) {
   )
 }
 
+function DeployScene({ ledger }: { ledger: number }) {
+  const ref = useScene(
+    (tl) => {
+      tl.to(
+        k('obj'),
+        {
+          y: 18,
+          scaleY: 0.95,
+          scaleX: 1.03,
+          duration: 0.5,
+          ease: 'power2.inOut',
+        },
+        0.2,
+      )
+        .to(
+          k('obj'),
+          {
+            y: -70,
+            scaleY: 1.04,
+            scaleX: 0.98,
+            duration: 0.7,
+            ease: 'power3.out',
+          },
+          0.7,
+        )
+        .to(k('obj'), { scaleY: 1, scaleX: 1, duration: 0.4, ease: sine }, 1.4)
+        .to(k('obj'), { y: 0, duration: 2, ease: sine }, 2.1)
+      seq(
+        tl,
+        '[data-disc]',
+        [
+          [0.8, { yPercent: -24, scale: 1.1 }],
+          [2.6, { yPercent: 0, scale: 1 }],
+        ],
+        0.7,
+      )
+      inOut(tl, k('tag'), 1.2, 2)
+    },
+    4.4,
+    1.9,
+  )
+  return (
+    <Scene sceneRef={ref} className="field-tide">
+      <Disc className="-bottom-[48%] -left-[12%] w-[124%] opacity-80" />
+      <span
+        data-k="obj"
+        className="absolute top-[34%] left-[32%] block w-[38%]"
+      >
+        <Obj name="rocket" />
+      </span>
+      <Tag
+        data-k="tag"
+        className="bottom-[10%] left-[8%] opacity-0"
+        icon={<BadgeCheck className="size-4" />}
+      >
+        Deployed at {n(ledger)}
+      </Tag>
+      <Sparks
+        at={[
+          [30, 86, 18, 1.0],
+          [66, 90, 14, 1.1],
+          [74, 36, 22, 1.7],
+          [18, 44, 14, 2.0],
+        ]}
+      />
+    </Scene>
+  )
+}
+
+const RAIN: Array<[number, number, number]> = [
+  [6, 40, -14],
+  [30, 34, 10],
+  [62, 38, -8],
+  [80, 46, 16],
+  [12, 70, 12],
+  [70, 72, -12],
+  [40, 86, 6],
+  [84, 88, -18],
+]
+
+function ClaimScene({ bounty }: { bounty: string }) {
+  const ref = useScene(
+    (tl, q) => {
+      tap(tl, 'tap', 0.3)
+      tl.to(k('btn'), { scale: 0.94, duration: 0.12, ease: 'power2.in' }, 0.6)
+        .to(
+          k('btn'),
+          { scale: 1.1, opacity: 0, duration: 0.3, ease: 'power2.out' },
+          0.72,
+        )
+        .fromTo(
+          k('big'),
+          { opacity: 0, scale: 0.7 },
+          { opacity: 1, scale: 1, duration: 0.5, ease: 'back.out(2)' },
+          0.85,
+        )
+      count(
+        tl,
+        q(k('amt')),
+        0,
+        Number(bounty.replace(/,/g, '')) || 0,
+        0.85,
+        0.9,
+      )
+      q(k('t')).forEach((el, i) => {
+        tl.fromTo(
+          el,
+          { y: -420, rotation: 0, opacity: 1 },
+          { y: 0, rotation: RAIN[i][2], duration: 0.9, ease: 'bounce.out' },
+          0.9 + i * 0.08,
+        )
+      })
+      tl.to(
+        [k('big'), ...q(k('t'))],
+        { opacity: 0, duration: 0.35 },
+        4.1,
+      ).fromTo(
+        k('btn'),
+        { opacity: 0, scale: 0.9 },
+        { opacity: 1, scale: 1, duration: 0.4, ease: 'back.out(2)' },
+        4.45,
+      )
+    },
+    5,
+    2.6,
+  )
+  return (
+    <Scene sceneRef={ref} className="bg-abyss">
+      {RAIN.map(([x, y], i) => (
+        <Ticket
+          key={i}
+          data-k="t"
+          label="paid"
+          tone={i % 3 ? 'paid' : 'frozen'}
+          className="opacity-0"
+          style={{ left: `${x}%`, top: `${y}%` }}
+        />
+      ))}
+      <div
+        data-k="btn"
+        className="absolute top-[52%] left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full bg-mist py-4 pr-8 pl-4 text-2xl font-semibold whitespace-nowrap text-abyss"
+      >
+        <span className="flex size-11 items-center justify-center rounded-full bg-lagoon">
+          <Zap className="size-6" />
+        </span>
+        Claim bounty
+      </div>
+      <Tap id="tap" className="top-[56%] left-[62%]" />
+      <div
+        data-k="big"
+        className="absolute inset-x-0 top-[46%] text-center text-mist opacity-0"
+      >
+        <p className="text-[84px] leading-none font-semibold tracking-tight">
+          +<span data-k="amt">{bounty}</span>
+        </p>
+        <p className="mt-3 text-lg">XLM bounty paid</p>
+      </div>
+    </Scene>
+  )
+}
+
