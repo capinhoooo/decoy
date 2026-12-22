@@ -249,3 +249,68 @@ export function Obj({
   )
 }
 
+/** [left %, top %, size px, at s]. */
+export function Sparks({
+  at,
+  className = 'text-white',
+}: {
+  at: Array<[number, number, number, number]>
+  className?: string
+}) {
+  return at.map(([x, y, size, t]) => (
+    <span
+      key={`${x}-${y}-${t}`}
+      data-spark
+      data-at={t}
+      className={cnm(
+        'absolute drop-shadow-[0_0_6px_rgba(230,248,255,0.9)]',
+        className,
+      )}
+      style={{
+        left: `${x}%`,
+        top: `${y}%`,
+        width: size,
+        height: size,
+      }}
+    >
+      <Star4 className="size-full" />
+    </span>
+  ))
+}
+
+/** Solid rounded label. Light and dark inks only, never translucent. */
+export function Tag({
+  children,
+  icon,
+  dark,
+  className,
+  ...rest
+}: {
+  children: React.ReactNode
+  icon?: React.ReactNode
+  dark?: boolean
+  className?: string
+} & React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cnm(
+        'absolute flex items-center gap-2.5 rounded-full py-2.5 pr-5 pl-3 text-[17px] leading-6 font-semibold whitespace-nowrap shadow-[0_6px_18px_rgba(5,20,32,0.2)]',
+        dark ? 'bg-abyss text-mist' : 'bg-white text-abyss',
+        className,
+      )}
+      {...rest}
+    >
+      {icon && (
+        <span
+          className={cnm(
+            'flex size-8 items-center justify-center rounded-full',
+            dark ? 'bg-tide text-mist' : 'bg-sky text-abyss',
+          )}
+        >
+          {icon}
+        </span>
+      )}
+      {children}
+    </div>
+  )
+}
