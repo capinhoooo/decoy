@@ -584,3 +584,66 @@ function DropsScene({ pool }: { pool: PoolFacts }) {
   )
 }
 
+export function FleetPoolScene({ pool }: { pool: PoolFacts }) {
+  if (pool.index === 0) return <DuckScene pool={pool} />
+  if (pool.index === 1) return <CoinsScene pool={pool} />
+  return <DropsScene pool={pool} />
+}
+
+function FaucetScene({ pool }: { pool: PoolFacts }) {
+  const ref = useScene(
+    (tl) => {
+      ;[0, 1, 2].forEach((i) => {
+        const at = 0.2 + i * 1.3
+        tl.fromTo(
+          k('drop'),
+          { y: 0, opacity: 1, scale: 0.6 },
+          { y: 150, scale: 1, duration: 0.6, ease: 'power2.in' },
+          at,
+        )
+          .set(k('drop'), { opacity: 0 }, at + 0.6)
+          .fromTo(
+            k('ring'),
+            { scale: 0.3, opacity: 0.9 },
+            { scale: 1.6, opacity: 0, duration: 0.9, ease: 'power2.out' },
+            at + 0.6,
+          )
+      })
+      inOut(tl, k('ok'), 0.9, 2.6, { y: 12, scale: 0.94 })
+    },
+    4.2,
+    1.6,
+  )
+  return (
+    <Scene sceneRef={ref} className="fld-mist">
+      <span className="absolute top-[28%] left-[16%] block w-[50%]">
+        <Obj name="faucet" />
+      </span>
+      <span
+        data-k="drop"
+        className="absolute top-[54%] left-[23%] h-5 w-3.5 rounded-[50%_50%_50%_50%/60%_60%_40%_40%] bg-lagoon opacity-0"
+      />
+      <span
+        data-k="ring"
+        className="absolute top-[78%] left-[10%] aspect-[3/1] w-[34%] rounded-[50%] border-2 border-lagoon opacity-0"
+      />
+      <Tag
+        dark
+        data-k="ok"
+        className="top-[60%] right-[7%] opacity-0"
+        icon={<Check className="size-4" />}
+      >
+        Withdraw, open
+      </Tag>
+      <Tag
+        className="bottom-[8%] right-[7%]"
+        icon={<Layers className="size-4" />}
+      >
+        Swap, {swapState(pool.paused)}
+      </Tag>
+    </Scene>
+  )
+}
+
+const RAIN = [14, 26, 40, 56, 70, 84]
+
