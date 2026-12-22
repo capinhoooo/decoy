@@ -295,3 +295,59 @@ export function ProofClaimScene({
   )
 }
 
+export function ProofStampScene({ label }: { label: string }) {
+  const ref = useScene(
+    (tl) => {
+      tl.to(
+        k('obj'),
+        { y: -40, rotation: -6, duration: 0.7, ease: 'power2.out' },
+        0.2,
+      )
+        .to(
+          k('obj'),
+          { y: 0, rotation: 0, duration: 0.2, ease: 'power4.in' },
+          0.9,
+        )
+        .fromTo(
+          k('mark'),
+          { opacity: 0, scale: 1.4 },
+          { opacity: 1, scale: 1, duration: 0.25, ease: 'power3.out' },
+          1.08,
+        )
+        .to(k('mark'), { opacity: 0, duration: 0.4 }, 3.9)
+      pop(tl, k('doc'), 1.08, 0.97)
+    },
+    4.4,
+    2.0,
+  )
+  return (
+    <Scene sceneRef={ref} className="bg-sky">
+      <div
+        data-k="doc"
+        className="absolute top-[52%] right-[8%] -bottom-[6%] left-[8%] rounded-[28px] bg-white p-6 shadow-[0_18px_40px_rgba(11,42,61,0.2)]"
+      >
+        <p className="text-sm text-tide">Stellar Registry</p>
+        <span
+          data-k="mark"
+          className="mt-4 inline-block -rotate-6 rounded-xl border-[3px] border-tide px-3 py-1.5 font-mono text-lg font-bold text-tide opacity-0"
+        >
+          {label}
+        </span>
+      </div>
+      <span
+        data-k="obj"
+        className="absolute top-[24%] left-[50%] block w-[34%]"
+      >
+        <Obj name="stamp" />
+      </span>
+      <Sparks
+        at={[
+          [30, 66, 18, 1.1],
+          [86, 60, 14, 1.15],
+        ]}
+        className="text-tide"
+      />
+    </Scene>
+  )
+}
+
