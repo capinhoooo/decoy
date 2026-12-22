@@ -860,3 +860,204 @@ function GateScene({ hash }: { hash: string }) {
   )
 }
 
+function DrillScene({ ledgers }: { ledgers: number }) {
+  const ref = useScene(
+    (tl) => {
+      seq(
+        tl,
+        k('bell'),
+        [
+          [0.05, { rotation: -14 }],
+          [0.05, { rotation: 14 }],
+          [0.05, { rotation: -12 }],
+          [0.05, { rotation: 12 }],
+          [0.05, { rotation: -8 }],
+          [0.05, { rotation: 8 }],
+          [0.1, { rotation: 0 }],
+        ],
+        0.2,
+        'none',
+      )
+      inOut(tl, k('n1'), 0.3, 3.4, { y: -20, scale: 0.95 })
+      inOut(tl, k('n2'), 1.0, 2.7, { y: -20, scale: 0.95 })
+      tl.fromTo(
+        k('big'),
+        { opacity: 0, scale: 0.6 },
+        { opacity: 1, scale: 1, duration: 0.5, ease: 'back.out(2.4)' },
+        1.8,
+      ).to(k('big'), { opacity: 0, duration: 0.3 }, 4.2)
+    },
+    4.8,
+    2.6,
+  )
+  const note =
+    'absolute right-[7%] left-[7%] flex items-center gap-3 rounded-[22px] bg-white px-4 py-3.5 text-abyss opacity-0 shadow-[0_10px_24px_rgba(5,20,32,0.25)]'
+  return (
+    <Scene sceneRef={ref} className="bg-tide">
+      <span
+        data-k="bell"
+        className="absolute right-[7%] bottom-[7%] block w-[30%] origin-top"
+      >
+        <Obj name="bell" lazy />
+      </span>
+      <div data-k="n1" className={`${note} top-[34%]`}>
+        <span className="flex size-9 items-center justify-center rounded-full bg-abyss text-mist">
+          <Zap className="size-4" />
+        </span>
+        <span>
+          <span className="block font-semibold">Thief drains production</span>
+          <span className="text-sm text-tide">drill, testnet</span>
+        </span>
+      </div>
+      <div data-k="n2" className={`${note} top-[49%]`}>
+        <span className="flex size-9 items-center justify-center rounded-full bg-lagoon">
+          <ShieldCheck className="size-4" />
+        </span>
+        <span>
+          <span className="block font-semibold">Keeper trips the fleet</span>
+          <span className="text-sm text-tide">no key needed</span>
+        </span>
+      </div>
+      <div
+        data-k="big"
+        className="absolute bottom-[8%] left-[8%] text-mist opacity-0"
+      >
+        <p className="text-[84px] leading-none font-semibold">{ledgers}</p>
+        <p className="text-lg">ledgers to freeze</p>
+      </div>
+    </Scene>
+  )
+}
+
+function KeepaliveScene({ ttl }: { ttl: number | undefined }) {
+  const ref = useScene(
+    (tl, q) => {
+      tl.fromTo(
+        k('fill'),
+        { scaleX: 0.15 },
+        { scaleX: 1, duration: 2.2, ease: 'power2.inOut' },
+        0.3,
+      )
+      if (ttl) count(tl, q(k('ttl')), 0, ttl, 0.3, 2.2, 'power2.inOut')
+      seq(
+        tl,
+        k('glow'),
+        [
+          [0.6, { opacity: 0.9, scale: 1.1 }],
+          [0.6, { opacity: 0.4, scale: 1 }],
+          [0.6, { opacity: 0.9, scale: 1.1 }],
+          [1, { opacity: 0, scale: 1 }],
+        ],
+        0.3,
+      )
+      inOut(tl, k('tag'), 2.7, 1.4)
+      tl.to(k('fill'), { scaleX: 0.15, duration: 0.5, ease: sine }, 4.5)
+    },
+    5.2,
+    3.0,
+  )
+  return (
+    <Scene sceneRef={ref} className="fld-lagoon">
+      <span
+        data-k="glow"
+        className="absolute top-[28%] left-[50%] aspect-square w-[46%] rounded-full bg-[radial-gradient(closest-side,#e6f8ff,transparent)] opacity-0"
+      />
+      <span className="absolute top-[30%] left-[57%] block w-[24%]">
+        <Obj name="battery" lazy />
+      </span>
+      <div className="absolute right-[8%] bottom-[10%] left-[8%] rounded-[24px] bg-white p-5 text-abyss shadow-[0_14px_30px_rgba(5,20,32,0.25)]">
+        <p className="text-sm text-tide">Shortest TTL left</p>
+        <p className="text-3xl font-semibold">
+          <span data-k="ttl">{ttl ? n(ttl) : 'reading'}</span> ledgers
+        </p>
+        <div className="mt-3 h-3 overflow-hidden rounded-full bg-mist">
+          <span
+            data-k="fill"
+            className="block h-full origin-left rounded-full bg-lagoon"
+          />
+        </div>
+      </div>
+      <Tag
+        dark
+        data-k="tag"
+        className="top-[46%] left-[7%] opacity-0"
+        icon={<Terminal className="size-4" />}
+      >
+        bump, anyone can
+      </Tag>
+    </Scene>
+  )
+}
+
+function AuditScene() {
+  const ref = useScene(
+    (tl) => {
+      tl.fromTo(
+        k('lens'),
+        { x: -40, y: 30, rotation: -10 },
+        { x: 150, y: 90, rotation: 6, duration: 1.4, ease: sine },
+        0.1,
+      ).to(
+        k('lens'),
+        { x: -40, y: 30, rotation: -10, duration: 1.6, ease: sine },
+        2.8,
+      )
+      ;['s0', 's1'].forEach((s, i) => {
+        tl.fromTo(
+          k(s),
+          { scale: 1.8, rotation: -20, opacity: 0 },
+          {
+            scale: 1,
+            rotation: -10,
+            opacity: 1,
+            duration: 0.25,
+            ease: 'power4.in',
+          },
+          0.8 + i * 0.6,
+        ).to(k(s), { opacity: 0, duration: 0.3 }, 4)
+      })
+    },
+    4.6,
+    2.2,
+  )
+  return (
+    <Scene sceneRef={ref} className="bg-white">
+      <div className="absolute top-[36%] right-[8%] left-[8%] rounded-[28px] bg-mist p-5">
+        {[
+          ['H-1', 'Fake fall, empty pool'],
+          ['H-2', 'Dust freeze'],
+        ].map(([id, what], i) => (
+          <div
+            key={id}
+            className="relative flex items-center gap-3 border-b border-sky py-4 last:border-0"
+          >
+            <span className="rounded-full bg-abyss px-3 py-1 text-sm font-semibold text-mist">
+              {id}
+            </span>
+            <span className="text-lg text-abyss">{what}</span>
+            <span
+              data-k={`s${i}`}
+              className="absolute right-1 rounded-lg border-[3px] border-tide px-2 py-0.5 text-sm font-bold tracking-widest text-tide opacity-0"
+            >
+              FIXED
+            </span>
+          </div>
+        ))}
+      </div>
+      <span
+        data-k="lens"
+        className="absolute top-[52%] left-[4%] block w-[34%]"
+      >
+        <Obj name="lens" lazy />
+      </span>
+      <Sparks
+        at={[
+          [84, 44, 16, 0.9],
+          [84, 58, 14, 1.5],
+        ]}
+        className="text-lagoon"
+      />
+    </Scene>
+  )
+}
+
