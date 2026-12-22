@@ -209,3 +209,89 @@ function VaultScene({ bounty }: { bounty: string }) {
   )
 }
 
+export function useHuntCards(bounty: string): Array<RowCard> {
+  return [
+    {
+      title: 'Commit',
+      tone: 'light',
+      fact: 'Bind your address, exploit and salt. First commit wins.',
+      scene: <EnvelopeScene />,
+    },
+    {
+      title: 'Deploy',
+      fact: 'Your exploit goes on chain after the commit.',
+      scene: <PlugScene />,
+    },
+    {
+      title: 'Claim',
+      fact: 'The contract pays the bounty on proof.',
+      scene: <VaultScene bounty={bounty} />,
+    },
+  ]
+}
+
+/* /proofs highlights. */
+
+export function ProofClaimScene({
+  tx,
+  ledger,
+}: {
+  tx: string
+  ledger?: number
+}) {
+  const ref = useScene(
+    (tl) => {
+      tl.set(k('obj'), { transformPerspective: 800 }, 0).fromTo(
+        k('obj'),
+        { rotationY: 0 },
+        { rotationY: 360, duration: 1.4, ease: 'power2.inOut' },
+        0.3,
+      )
+      seq(
+        tl,
+        k('obj'),
+        [
+          [0.7, { y: -16 }],
+          [0.7, { y: 0 }],
+        ],
+        0.3,
+      )
+      inOut(tl, k('tx'), 1.5, 2.2, { y: 12, scale: 0.94 })
+      seq(tl, '[data-disc]', [
+        [2.2, { yPercent: -16, scale: 1.08 }],
+        [2.2, { yPercent: 0, scale: 1 }],
+      ])
+    },
+    4.4,
+    2.4,
+  )
+  return (
+    <Scene sceneRef={ref} className="field-abyss">
+      <Disc className="top-[40%] -left-[20%] w-[120%] opacity-75" />
+      <span
+        data-k="obj"
+        className="absolute top-[32%] left-[30%] block w-[46%]"
+      >
+        <Obj name="gem" />
+      </span>
+      <Tag
+        data-k="tx"
+        className="bottom-[10%] left-[8%] font-mono opacity-0"
+        icon={<Hash className="size-4" />}
+      >
+        {tx}
+        {ledger ? (
+          <span className="font-sans text-tide">at {n(ledger)}</span>
+        ) : null}
+      </Tag>
+      <Sparks
+        at={[
+          [24, 40, 20, 1.6],
+          [80, 34, 14, 1.7],
+          [76, 66, 22, 1.8],
+        ]}
+      />
+    </Scene>
+  )
+}
+
