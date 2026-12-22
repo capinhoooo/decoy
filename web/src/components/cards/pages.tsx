@@ -351,3 +351,151 @@ export function ProofStampScene({ label }: { label: string }) {
   )
 }
 
+export function ProofDrillsScene({ a, b }: { a: number; b: number }) {
+  const ref = useScene(
+    (tl) => {
+      tl.fromTo(
+        k('ring'),
+        { strokeDashoffset: 302 },
+        { strokeDashoffset: 0, duration: 2.4, ease: 'power1.inOut' },
+        0.2,
+      )
+        .to(k('ring'), { opacity: 0, duration: 0.3 }, 4.1)
+        .set(k('ring'), { opacity: 1, strokeDashoffset: 302 }, 4.5)
+      seq(
+        tl,
+        k('obj'),
+        [
+          [0.06, { rotation: -6 }],
+          [0.06, { rotation: 6 }],
+          [0.1, { rotation: 0 }],
+        ],
+        2.6,
+        'none',
+      )
+      inOut(tl, k('a'), 0.8, 3, { x: -14, scale: 0.94 })
+      inOut(tl, k('b'), 1.4, 2.4, { x: -14, scale: 0.94 })
+    },
+    4.6,
+    2.8,
+  )
+  return (
+    <Scene sceneRef={ref} className="field-tide">
+      <svg
+        viewBox="0 0 120 120"
+        className="absolute top-[30%] left-[42%] w-[50%] -rotate-90"
+      >
+        <circle
+          cx="60"
+          cy="60"
+          r="48"
+          fill="none"
+          stroke="#104e6f"
+          strokeWidth="6"
+        />
+        <circle
+          data-k="ring"
+          cx="60"
+          cy="60"
+          r="48"
+          fill="none"
+          stroke="#a9e4f7"
+          strokeWidth="6"
+          strokeLinecap="round"
+          strokeDasharray="302"
+          strokeDashoffset="302"
+        />
+      </svg>
+      <span
+        data-k="obj"
+        className="absolute top-[34%] left-[52%] block w-[30%]"
+      >
+        <Obj name="stopwatch" />
+      </span>
+      <Tag
+        data-k="a"
+        className="top-[70%] left-[7%] opacity-0"
+        icon={<Timer className="size-4" />}
+      >
+        Breach drill, {a} ledgers
+      </Tag>
+      <Tag
+        dark
+        data-k="b"
+        className="top-[82%] left-[7%] opacity-0"
+        icon={<Zap className="size-4" />}
+      >
+        Standalone, {b} ledgers
+      </Tag>
+    </Scene>
+  )
+}
+
+/* /fleet and /lp: one object and story per pool. */
+
+const swapState = (paused: boolean | null) =>
+  paused === null ? 'unknown' : paused ? 'refused' : 'open'
+
+export interface PoolFacts {
+  index: number
+  role: string
+  version: string
+  reserves: string
+  /** null when the chain read failed. */
+  paused: boolean | null
+}
+
+function DuckScene({ pool }: { pool: PoolFacts }) {
+  const ref = useScene(
+    (tl) => {
+      seq(tl, k('obj'), [
+        [1.1, { y: -8, rotation: -4 }],
+        [1.1, { y: 2, rotation: 3 }],
+        [1.1, { y: -6, rotation: -2 }],
+        [1.1, { y: 0, rotation: 0 }],
+      ])
+      ;[0, 1].forEach((i) => {
+        tl.fromTo(
+          k(`r${i}`),
+          { scale: 0.5, opacity: 0.8 },
+          { scale: 1.8, opacity: 0, duration: 2.2, ease: 'power2.out' },
+          i * 2.2,
+        )
+      })
+      inOut(tl, k('v'), 0.6, 2.6, { y: 12, scale: 0.94 })
+    },
+    4.4,
+    1.5,
+  )
+  return (
+    <Scene sceneRef={ref} className="fld-sky">
+      {[0, 1].map((i) => (
+        <span
+          key={i}
+          data-k={`r${i}`}
+          className="absolute top-[66%] left-[22%] aspect-[3/1] w-[60%] rounded-[50%] border-2 border-white opacity-0"
+        />
+      ))}
+      <span
+        data-k="obj"
+        className="absolute top-[44%] left-[20%] block w-[64%]"
+      >
+        <Obj name="duck" />
+      </span>
+      <Tag
+        data-k="v"
+        className="bottom-[9%] left-[8%] opacity-0"
+        icon={<Layers className="size-4" />}
+      >
+        Bait pool, version {pool.version}
+      </Tag>
+      <Sparks
+        at={[
+          [82, 44, 16, 0.9],
+          [18, 56, 12, 2.6],
+        ]}
+      />
+    </Scene>
+  )
+}
+
