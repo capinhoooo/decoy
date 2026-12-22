@@ -432,3 +432,177 @@ function ExitScene() {
 
 const STEPS = ['commit', 'deploy', 'simulate', 'claim']
 
+function PluginScene({ bounty, live }: { bounty: string; live: string }) {
+  const ref = useScene(
+    (tl, q) => {
+      tl.fromTo(
+        k('cmd'),
+        { clipPath: 'inset(0 100% 0 0)' },
+        { clipPath: 'inset(0 0% 0 0)', duration: 0.8, ease: 'steps(18)' },
+        0.2,
+      )
+      q(k('ln')).forEach((el, i) => {
+        tl.fromTo(
+          el,
+          { opacity: 0, x: -10 },
+          { opacity: 1, x: 0, duration: 0.3, ease: 'power2.out' },
+          1.2 + i * 0.4,
+        )
+      })
+      inOut(tl, k('tag'), 3, 1.4)
+      tl.to([k('cmd'), ...q(k('ln'))], { opacity: 0, duration: 0.3 }, 4.9).set(
+        k('cmd'),
+        { opacity: 1, clipPath: 'inset(0 100% 0 0)' },
+        5.25,
+      )
+    },
+    5.4,
+    3.6,
+  )
+  return (
+    <Scene sceneRef={ref} className="bg-deep">
+      <div className="absolute top-[30%] right-[7%] bottom-[16%] left-[7%] rounded-[28px] bg-abyss p-6 font-mono text-[15px] leading-7 text-mist shadow-[0_18px_40px_rgba(5,20,32,0.4)]">
+        <div className="mb-4 flex gap-2">
+          <span className="size-3 rounded-full bg-tide" />
+          <span className="size-3 rounded-full bg-lagoon" />
+          <span className="size-3 rounded-full bg-sky" />
+        </div>
+        <p data-k="cmd" className="whitespace-nowrap text-sky">
+          $ stellar decoy hunt
+        </p>
+        {STEPS.map((s) => (
+          <p key={s} data-k="ln" className="flex items-center gap-2 opacity-0">
+            <Check className="size-4 text-lagoon" /> {s}
+            {s === 'claim' && <span className="text-sky">+{bounty} XLM</span>}
+          </p>
+        ))}
+      </div>
+      <Tag
+        data-k="tag"
+        className="bottom-[6%] left-[10%] opacity-0"
+        icon={<ShieldCheck className="size-4" />}
+      >
+        Fleet {live}
+      </Tag>
+    </Scene>
+  )
+}
+
+function SkillScene() {
+  const ref = useScene(
+    (tl, q) => {
+      inOut(tl, k('you'), 0.2, 3.8, { y: 14, scale: 0.9 })
+      inOut(tl, k('dots'), 0.9, 0.8, { y: 14, scale: 0.9 })
+      q(k('d')).forEach((el, i) => {
+        tl.to(
+          el,
+          { y: -5, duration: 0.2, yoyo: true, repeat: 3, ease: sine },
+          0.95 + i * 0.12,
+        )
+      })
+      inOut(tl, k('agent'), 2.1, 1.9, { y: 14, scale: 0.9 })
+      tl.fromTo(
+        k('plane'),
+        { x: -260, y: 160, rotation: -8, opacity: 1 },
+        { x: 0, y: 0, rotation: 0, duration: 1.3, ease: 'power3.out' },
+        2.1,
+      ).to(
+        k('plane'),
+        { x: 260, y: -180, opacity: 0, duration: 0.8, ease: 'power2.in' },
+        4.3,
+      )
+    },
+    5.2,
+    3.4,
+  )
+  const bubble =
+    'absolute max-w-[78%] rounded-[24px] px-5 py-3.5 text-lg leading-6 font-semibold shadow-[0_8px_20px_rgba(11,42,61,0.18)] opacity-0'
+  return (
+    <Scene sceneRef={ref} className="fld-sky">
+      <p
+        data-k="you"
+        className={`${bubble} top-[36%] right-[7%] rounded-br-md bg-abyss text-mist`}
+      >
+        Hunt the decoy
+      </p>
+      <p
+        data-k="dots"
+        className={`${bubble} top-[52%] left-[7%] flex gap-1.5 rounded-bl-md bg-white`}
+      >
+        {[0, 1, 2].map((i) => (
+          <span key={i} data-k="d" className="size-2.5 rounded-full bg-tide" />
+        ))}
+      </p>
+      <p
+        data-k="agent"
+        className={`${bubble} top-[52%] left-[7%] rounded-bl-md bg-white text-abyss`}
+      >
+        Committed, deployed, claimed.
+      </p>
+      <span
+        data-k="plane"
+        className="absolute top-[68%] left-[54%] block w-[34%] opacity-0"
+      >
+        <Obj name="plane" lazy />
+      </span>
+    </Scene>
+  )
+}
+
+function KeyScene() {
+  const ref = useScene(
+    (tl) => {
+      tl.to(
+        k('obj'),
+        { x: -18, y: 10, duration: 0.6, ease: 'power2.inOut' },
+        0.2,
+      )
+        .to(
+          k('obj'),
+          { rotation: -38, duration: 0.5, ease: 'back.out(2.5)' },
+          0.85,
+        )
+        .to(k('obj'), { rotation: 0, x: 0, y: 0, duration: 1.2, ease: sine }, 3)
+      inOut(tl, k('ok'), 1.3, 1.8, { x: 14, scale: 0.94 })
+      seq(tl, '[data-disc]', [
+        [2.2, { xPercent: 20, scale: 1.08 }],
+        [2.2, { xPercent: 0, scale: 1 }],
+      ])
+    },
+    4.4,
+    2.0,
+  )
+  return (
+    <Scene sceneRef={ref} className="field-deep">
+      <Disc className="top-[30%] -left-[34%] w-[120%] opacity-80" />
+      <span
+        data-k="obj"
+        className="absolute top-[28%] left-[44%] block w-[38%] origin-[50%_25%]"
+      >
+        <Obj name="key" lazy />
+      </span>
+      <Tag
+        className="bottom-[22%] left-[7%] font-mono"
+        icon={<Terminal className="size-4" />}
+      >
+        fn run(env, target)
+      </Tag>
+      <Tag
+        dark
+        data-k="ok"
+        className="bottom-[9%] left-[7%] bg-tide opacity-0"
+        icon={<Check className="size-4" />}
+      >
+        Touches only the target
+      </Tag>
+      <Sparks
+        at={[
+          [30, 40, 18, 1.0],
+          [80, 30, 14, 1.15],
+          [70, 62, 20, 1.3],
+        ]}
+      />
+    </Scene>
+  )
+}
+
