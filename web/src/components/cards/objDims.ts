@@ -1,0 +1,31 @@
+/** Pixel size of each airbrush object in public/art/obj, so images reserve space before they load. */
+export const OBJ_DIMS = {
+  battery: [398, 640],
+  bell: [640, 606],
+  cloud: [600, 482],
+  coins: [640, 494],
+  door: [388, 640],
+  duck: [640, 462],
+  envelope: [640, 533],
+  faucet: [540, 640],
+  gem: [600, 565],
+  hourglass: [337, 640],
+  icelock: [496, 640],
+  key: [451, 640],
+  lens: [523, 600],
+  lifebuoy: [640, 577],
+  lighthouse: [462, 600],
+  plane: [640, 610],
+  plug: [640, 537],
+  pools: [600, 337],
+  rocket: [301, 640],
+  seal: [585, 600],
+  snow: [519, 600],
+  stamp: [496, 640],
+  stopwatch: [456, 640],
+  switch: [600, 413],
+  umbrella: [583, 640],
+  vault: [597, 640],
+} as const satisfies Record<string, readonly [number, number]>
+
+export type ObjName = keyof typeof OBJ_DIMS
