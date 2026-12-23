@@ -50,3 +50,62 @@ if (claim) {
   check(names.filter((n) => n === "transfer").length >= 3, "token transfers: drain to exploit + bounty to hunter");
 }
 
+console.log("\n== Fleet identity: every pool runs ExternalRef(tripwire, tag)");
+const { tripwire, decoy, production } = proofs.contracts;
+const tagHash = (await read(tripwire, "tag_hash")) as Buffer;
+for (const pool of [decoy, ...production]) {
+  const inst = await server.getContractInstance(pool);
+  const entry = await server.getContractData(pool, xdr.ScVal.scvLedgerKeyContractInstance());
+  const exe = inst.executable;
+  const ref = exe.type === "contractExecutableExternalRef" ? exe.externalRef : null;
+  const isRef = ref !== null;
+  const owner = ref ? Address.fromScAddress(ref.executableOwner).toString() : null;
+  const tag = ref ? ref.tag.toString() : null;
+  const resolved = ref ? Buffer.from(await server.getExternalRefWasmHash(ref)).toString("hex") : null;
+  check(
+    isRef && owner === tripwire && tag === proofs.tag.name && resolved === Buffer.from(tagHash).toString("hex"),
+    `${pool === decoy ? "decoy" : "pool"} ${pool.slice(0, 8)}`,
+    `ExternalRef(${String(owner).slice(0, 8)}, ${tag}) -> ${resolved?.slice(0, 12)}  live until ledger ${entry.liveUntilLedgerSeq}`,
+  );
+}
+
+console.log("\n== Current state");
+const status = await read(tripwire, "status");
+const versions = (await read(tripwire, "versions")) as number[];
+console.log(`      status ${j(status)}  versions ${j(versions)}  tag hash ${Buffer.from(tagHash).toString("hex").slice(0, 12)}`);
+check((await read(tripwire, "identical")) === true, "every member resolves to the tag hash");
+if (Array.isArray(status) && status[0] === "Frozen") {
+  check(versions.every((v) => v === 99), "every pool runs the frozen build");
+  check(Buffer.from(tagHash).toString("hex") === proofs.wasm.pool_frozen, "tag points at pool-frozen", proofs.wasm.pool_frozen.slice(0, 12));
+}
+
+if (proofs.demo?.refusals) {
+  console.log("\n== Refusals recorded by the demo (simulation errors; failing txs cannot be submitted)");
+  for (const r of proofs.demo.refusals) {
+    check(r.error.includes(`${r.expected.split(" ")[0]})`), r.label, r.expected);
+  }
+}
+
+console.log("\n== Stellar Registry gate");
+if (proofs.lifecycle) {
+  const { publishedVersion, patchedHash } = proofs.lifecycle;
+  const published = await read(proofs.contracts.registry, "fetch_hash", [sc.str(proofs.registryName), sc.str(publishedVersion)]);
+  check(
+    Buffer.from(published as Uint8Array).toString("hex") === patchedHash,
+    `Registry publishes ${proofs.registryName}@${publishedVersion} = the hash apply_patch installed`,
+    patchedHash.slice(0, 12),
+  );
+} else {
+  console.log("      no patch applied yet: run `bun run patch`");
+}
+
+if (proofs.breachDrill) {
+  const d = proofs.breachDrill;
+  console.log("\n== Breach drill: a thief skips the bounty, the public keeper freezes the fleet");
+  const st = await read(d.tripwire, "status");
+  check(Array.isArray(st) && st[0] === "Frozen" && st[1]?.[0] === "Breach", "drill fleet frozen by trip_breach", j(st));
+  check(d.ledgersToFreeze <= 5, `frozen ${d.ledgersToFreeze} ledgers after the drain`);
+}
+
+console.log(`\n${failed === 0 ? "ALL CHECKS PASSED" : `${failed} CHECK(S) FAILED`}`);
+process.exit(failed === 0 ? 0 : 1);
