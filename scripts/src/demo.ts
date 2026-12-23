@@ -68,3 +68,63 @@ async function deployExploit(who: typeof hunter, wasm: string, args: any[], salt
   );
 }
 
+/** admin issues DCA/DCB: transfers from the issuer mint, enough to match a pool's reserves. */
+async function fundLike(target: string, pool: string, label: string) {
+  const [ra, rb] = (await read(pool, "state")) as bigint[];
+  keep(await submit(admin, invoke(tokens.DCA, "transfer", [sc.addr(admin.publicKey()), sc.addr(target), sc.i128(ra)]), `${label} DCA`));
+  keep(await submit(admin, invoke(tokens.DCB, "transfer", [sc.addr(admin.publicKey()), sc.addr(target), sc.i128(rb)]), `${label} DCB`));
+}
+
+/** Commits (hunter, exploit, salt) and binds the exploit's wasm hash to this hunter. */
+async function commit(who: typeof hunter, exploit: string, wasm: string, salt: string, label: string) {
+  const c = (await read(tripwire, "commitment_of", [sc.addr(who.publicKey()), sc.addr(exploit), sc.bytes(salt)])) as Buffer;
+  keep(
+    await submit(
+      who,
+      invoke(tripwire, "commit", [sc.addr(who.publicKey()), sc.bytes(Buffer.from(c).toString("hex")), sc.bytes(wasmHash(wasm))]),
+      label,
+    ),
+  );
+}
+
+const claimOp = (who: string, exploit: string, salt: string) =>
+  invoke(tripwire, "claim", [sc.addr(who), sc.addr(exploit), sc.bytes(salt)]);
+
+console.log("1. greedy exploit: drains the decoy AND a production pool");
+const greedySalt = randomBytes(32);
+const greedy = contractIdFor(hunter.publicKey(), greedySalt);
+const greedyReveal = randomBytes(32).toString("hex");
+await commit(hunter, greedy, "exploit_greedy", greedyReveal, "commit (greedy)");
+await deployExploit(hunter, "exploit_greedy", [sc.addr(production[0])], greedySalt, "deploy greedy exploit");
+await fundLike(greedy, production[0], "fund greedy");
+await waitLedgers(1);
+refusals.push({
+  label: "greedy exploit refused",
+  expected: "#5 GreedyExploit",
+  ...(await expectFailure(hunter.publicKey(), claimOp(hunter.publicKey(), greedy, greedyReveal))),
+});
+console.log(`  refused: ${refusals.at(-1)!.error}`);
+
+console.log("2. hunter commits BEFORE the exploit exists on-chain");
+const exSalt = randomBytes(32);
+const exploit = contractIdFor(hunter.publicKey(), exSalt);
+const reveal = randomBytes(32).toString("hex");
+await commit(hunter, exploit, "exploit_demo", reveal, "commit (hunter)");
+await deployExploit(hunter, "exploit_demo", [], exSalt, "deploy exploit");
+await fundLike(exploit, decoy, "fund exploit");
+
+console.log("3. a front-runner copies the visible exploit and the revealed salt");
+refusals.push({
+  label: "front-runner without a commit refused",
+  expected: "#13 NoCommit",
+  ...(await expectFailure(thief.publicKey(), claimOp(thief.publicKey(), exploit, reveal))),
+});
+await commit(thief, exploit, "exploit_demo", reveal, "commit (front-runner, too late)");
+// One ledger later the copier's commit is old enough; it still loses on priority.
+await waitLedgers(1);
+refusals.push({
+  label: "front-runner who also commits to the hunter's exploit refused",
+  expected: "#18 NotFirstCommit",
+  ...(await expectFailure(thief.publicKey(), claimOp(thief.publicKey(), exploit, reveal))),
+});
+
