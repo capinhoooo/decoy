@@ -124,3 +124,66 @@ async function claim(hunter: string, exploit: string, salt: string) {
   console.log(`claimed: bounty paid to ${hunter}, fleet frozen. stellar decoy status to see it.`);
 }
 
+switch (cmd) {
+  case "status": {
+    const status = await invoke("no", "status");
+    const config = JSON.parse(await invoke("no", "config"));
+    const fleet = JSON.parse(await invoke("no", "fleet"));
+    console.log(`tripwire  ${tripwireId()}`);
+    console.log(`status    ${status}`);
+    console.log(`bounty    ${Number(config.bounty) / 1e7} (token ${config.bounty_token})`);
+    console.log(`decoy     ${fleet[0]}`);
+    console.log(`fleet     ${fleet.length} pools on tag "${config.tag}"`);
+    break;
+  }
+  case "scaffold": {
+    const dir = resolve(argv[1] ?? "decoy-exploit");
+    if (existsSync(dir)) die(`${dir} exists`);
+    cpSync(join(ROOT, "contracts/exploit-demo"), dir, { recursive: true });
+    writeFileSync(
+      join(dir, "Cargo.toml"),
+      `[package]\nname = "decoy-exploit"\nversion = "0.1.0"\nedition = "2021"\n\n[lib]\ncrate-type = ["cdylib"]\n\n[dependencies]\nsoroban-sdk = "=30.0.0"\n\n[profile.release]\nopt-level = "z"\noverflow-checks = true\npanic = "abort"\nlto = true\ncodegen-units = 1\n`,
+    );
+    console.log(`scaffolded ${dir}. Edit src/lib.rs (run(target) must break only the decoy), then:`);
+    console.log(`  cd ${dir} && stellar contract build && stellar decoy hunt --wasm target/wasm32v1-none/release/decoy_exploit.wasm`);
+    break;
+  }
+  case "hunt": {
+    const wasm = flag("wasm") ?? die("--wasm <exploit.wasm> is required", 2);
+    if (!existsSync(wasm)) die(`${wasm} not found`, 2);
+    const hunter = await hunterAddress();
+    const deploySalt = randomBytes(32);
+    const exploit = contractIdFor(hunter, deploySalt);
+    const salt = randomBytes(32).toString("hex");
+    // Commit BEFORE the exploit exists on chain: a copycat who sees the deploy commits too late.
+    const commitment = JSON.parse(
+      await invoke("no", "commitment_of", ["--hunter", hunter, "--exploit", exploit, "--salt", salt]),
+    );
+    // The wasm hash is bound to this hunter: copies of the same code cannot claim first.
+    const wasmHash = Buffer.from(hash(readFileSync(wasm))).toString("hex");
+    await invoke("yes", "commit", ["--hunter", hunter, "--commitment", commitment, "--wasm_hash", wasmHash]);
+    saveHunt(exploit, { tripwire: tripwireId(), hunter, exploit, salt, committedAt: new Date().toISOString() });
+    console.log(`committed for exploit ${exploit} (salt saved in ${STATE_DIR})`);
+    const d = await $`stellar contract deploy --wasm ${wasm} --salt ${deploySalt.toString("hex")} --source-account ${source!} --network ${network}`
+      .quiet()
+      .nothrow();
+    if (d.exitCode !== 0) die(`deploy failed:\n${d.stderr.toString().split("\n").slice(-4).join("\n")}`);
+    console.log(`deployed exploit ${exploit}`);
+    console.log("fund it now if your exploit needs tokens; run `stellar decoy claim --exploit " + exploit + "` when ready");
+    if (has("no-claim")) break;
+    await waitOneLedger();
+    await claim(hunter, exploit, salt);
+    break;
+  }
+  case "claim": {
+    const exploit = flag("exploit") ?? die("--exploit <C..> is required", 2);
+    const file = join(STATE_DIR, `${exploit}.json`);
+    if (!existsSync(file)) die(`no saved commit for ${exploit} in ${STATE_DIR}`, 2);
+    const h = JSON.parse(readFileSync(file, "utf8"));
+    await claim(h.hunter, h.exploit, h.salt);
+    break;
+  }
+  default:
+    console.log(readFileSync(import.meta.path, "utf8").split("*/")[0].replace(/^#!.*\n\/\*\*?/, "").replace(/^ \* ?/gm, ""));
+    process.exit(cmd ? 2 : 0);
+}
