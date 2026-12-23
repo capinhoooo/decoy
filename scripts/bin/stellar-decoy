@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stellar CLI plugin shim: `stellar decoy ...` runs this when scripts/bin is on PATH.
+exec bun "$(dirname "$0")/stellar-decoy.ts" "$@"
