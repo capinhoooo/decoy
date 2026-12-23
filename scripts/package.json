@@ -1,0 +1,24 @@
+{
+  "name": "@decoy/scripts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "bun src/deploy.ts",
+    "verify": "bun src/verify.ts",
+    "keepalive": "bun src/keepalive.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.5",
+    "typescript": "5.9.3"
+  },
+  "bin": {
+    "stellar-decoy": "bin/stellar-decoy.ts"
+  },
+  "overrides": {
+    "axios": "1.21.1"
+  }
+}
