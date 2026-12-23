@@ -55,3 +55,59 @@ Tested on testnet on 2026-12-24 with Albedo: `bump` and `commit` confirmed on ch
 
 [`lib/api.ts`](src/lib/api.ts) reads `/v1/*`. If the API is unreachable, status and fleet are read straight from Soroban RPC ([`lib/rpc.ts`](src/lib/rpc.ts)) and the page shows "live from RPC (backend offline)"; proofs come from the bundled copy in `src/data/proofs.slim.json`, made by [`scripts/slim-proofs.ts`](scripts/slim-proofs.ts) from `../proofs/testnet.json` without XDR. TanStack Query keeps reads fresh.
 
+## Cards and motion
+
+- **Cards.** Every card on every page is its own scene ([`components/cards/home.tsx`](src/components/cards/home.tsx), [`pages.tsx`](src/components/cards/pages.tsx)) built from a small kit ([`kit.tsx`](src/components/cards/kit.tsx)): an airbrush object, solid tags and toasts, big numbers, sparkles. Each rests on a poster frame, plays on hover or focus, pauses in place on leave, plays while in view on touch, and holds the poster frame for reduced motion. All values are real chain or proof data.
+- **Hero.** A 16 second reel ([`HeroReel.tsx`](src/components/home/HeroReel.tsx)): flat ribbons, the pool fleet freezing, bounty tickets, then an airbrush collage.
+- **Rows.** Cards fan out from a stack on entry and page with a spring ([`CardRow.tsx`](src/components/home/CardRow.tsx)).
+- **Page color.** The home page background scrubs between palette colors as sections pass ([`useBackgroundScrub.ts`](src/components/home/useBackgroundScrub.ts)).
+- **Art.** 25 airbrush objects in [`public/art/obj`](public/art/obj), generated with Higgsfield and trimmed to 640 px or less (1.8 MB in all).
+
+Palette: `#E6F8FF` `#A9E4F7` `#4DB6D6` `#1E7EA0` `#104E6F` `#0B2A3D`.
+
+## Run
+
+```sh
+cp .env.example .env     # VITE_API_URL and VITE_RPC_URL, both public
+bun install
+bun run dev              # http://localhost:3200
+```
+
+Production build and preview:
+
+```sh
+bun run build
+PORT=3201 node .output/server/index.mjs
+```
+
+The API allows only the origins in its `CORS_ORIGINS` (default `http://localhost:3200`). From the repo root, `docker compose up` builds this app into a container on port 3200 next to the API.
+
+## Tests and checks
+
+```sh
+bun run test         # vitest: amounts, explorer links, alerts, error decoding, commitment validation
+bun run typecheck
+bun run lint
+```
+
+18 pass on 2026-12-24. CI also runs `bun audit` on shipped dependencies (no critical advisories) and a production build.
+
+## Security
+
+- Production responses carry a Content Security Policy ([`vite.config.ts`](vite.config.ts)): scripts only from this origin, network calls only to the API, Soroban RPC and Horizon, wallet icons from the Stellar Wallets Kit host, Albedo in its own frame, no `object`, no framing. Plus HSTS, `X-Frame-Options: DENY`, `nosniff` and a strict referrer policy.
+- Links to the explorer are built only from validated strkeys and 64 hex hashes ([`lib/explorer.ts`](src/lib/explorer.ts)), so injected values never become URLs.
+- The app never holds a key. Every write is simulated and signed by the wallet.
+- Salts stay in the browser; they are commitment salts, not keys.
+
+## Layout
+
+| Path | What |
+|---|---|
+| [`src/routes/`](src/routes) | Pages |
+| [`src/components/cards/`](src/components/cards) | Card scenes and the scene kit |
+| [`src/components/home/`](src/components/home) | Hero, reel, card rows, proof strip, CTA |
+| [`src/components/actions/`](src/components/actions) | Wallet bar, keeper panel, hunt flow, action status |
+| [`src/components/wallet/`](src/components/wallet) | Stellar Wallets Kit bridge, loaded only in the browser |
+| [`src/lib/`](src/lib) | API client, RPC fallback, errors, commitments, explorer links, amounts |
+| [`public/art/obj/`](public/art/obj) | Airbrush objects |
+| [`Dockerfile`](Dockerfile) | Build and serve with Bun |
