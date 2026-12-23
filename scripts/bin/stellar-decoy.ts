@@ -63,3 +63,64 @@ async function invoke(send: "no" | "yes", fn: string, args: string[] = []) {
   return r.stdout.toString().trim();
 }
 
+const ERRORS: Record<number, string> = {
+  1: "NotArmed: the fleet is frozen or patching",
+  3: "ProductionAlreadyBreached: someone drained production; call trip_breach",
+  4: "NotBreached: your exploit did not lower the decoy's value per share",
+  5: "GreedyExploit: your exploit also touched a production pool",
+  10: "BountyUnfunded",
+  13: "NoCommit: commit first (hunt does this for you)",
+  14: "CommitTooFresh: wait one more ledger",
+  18: "NotFirstCommit: another hunter committed to this wasm first",
+  19: "NotWasmExploit: the exploit must be a wasm contract",
+};
+
+async function hunterAddress(): Promise<string> {
+  const src = source ?? die("no identity: run `stellar keys use <name>` first", 2);
+  if (StrKey.isValidEd25519PublicKey(src)) return src;
+  return (await $`stellar keys public-key ${src}`.quiet().text()).trim();
+}
+
+/** Contract address `deployer` gets for `salt` (same derivation as the host). */
+function contractIdFor(deployer: string, salt: Buffer): string {
+  const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
+    new xdr.HashIdPreimageContractId({
+      networkId: hash(Buffer.from(Networks.TESTNET)),
+      contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+        new xdr.ContractIdPreimageFromAddress({ address: new Address(deployer).toScAddress(), salt }),
+      ),
+    }),
+  );
+  return StrKey.encodeContract(hash(preimage.toXDR()));
+}
+
+async function waitOneLedger() {
+  const rpc = "https://soroban-testnet.stellar.org";
+  const seq = async () =>
+    (await fetch(rpc, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getLatestLedger" }),
+    }).then((r) => r.json())).result.sequence as number;
+  const start = await seq();
+  while ((await seq()) <= start) await Bun.sleep(1_000);
+}
+
+function saveHunt(exploit: string, data: object) {
+  mkdirSync(STATE_DIR, { recursive: true });
+  writeFileSync(join(STATE_DIR, `${exploit}.json`), JSON.stringify(data, null, 2), { mode: 0o600 });
+}
+
+async function claim(hunter: string, exploit: string, salt: string) {
+  const args = ["--hunter", hunter, "--exploit", exploit, "--salt", salt];
+  console.log("simulating claim (runs your exploit against the decoy, nothing is sent)...");
+  await invoke("no", "claim", args);
+  if (has("build-only")) {
+    console.log("simulation passed. --build-only: sign and send it yourself:");
+    console.log(`stellar contract invoke --id ${tripwireId()} --build-only -- claim ${args.join(" ")}`);
+    return;
+  }
+  await invoke("yes", "claim", args);
+  console.log(`claimed: bounty paid to ${hunter}, fleet frozen. stellar decoy status to see it.`);
+}
+
