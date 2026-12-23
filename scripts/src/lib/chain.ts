@@ -176,3 +176,60 @@ export async function ensureSac(issuer: Keypair, code: string): Promise<string> 
   return id;
 }
 
+/**
+ * Uploads a wasm unless the code entry already exists on chain. Uses the official
+ * CLI: while testnet's Soroban state sits above its 7 GB target, rent makes a first
+ * upload cost more than a tx fee field can hold (uint32), and the CLI wraps such
+ * txs in a fee bump. Re-runs and judges reuse the code entries we keep alive.
+ */
+export async function ensureUploaded(source: Keypair, name: string): Promise<string> {
+  const h = wasmHash(name);
+  const key = xdr.LedgerKey.contractCode(
+    new xdr.LedgerKeyContractCode({ hash: Buffer.from(h, "hex") }),
+  );
+  const found = await server.getLedgerEntries(key);
+  if (found.entries.length > 0) return h;
+  await topUp(source, 9_000);
+  const proc = Bun.spawn(
+    ["stellar", "contract", "upload", "--wasm", resolve(WASM_DIR, `${name}.wasm`), "--network", "testnet"],
+    // The secret goes through the environment, not argv, so it never shows in `ps`.
+    { env: { ...process.env, STELLAR_ACCOUNT: source.secret() }, stdout: "pipe", stderr: "pipe" },
+  );
+  const [out, err, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  if (code !== 0 || !out.includes(h)) throw new Error(`upload ${name} failed: ${err.slice(-500)}`);
+  console.log(`  upload ${name}: ${h}`);
+  return h;
+}
+
+/** Native XLM balance of a G account, in whole XLM. */
+export async function xlmBalance(account: string): Promise<number> {
+  const { Horizon } = await import("@stellar/stellar-sdk");
+  const a = await new Horizon.Server(HORIZON_URL).loadAccount(account);
+  return Number(a.balances.find((b) => b.asset_type === "native")?.balance ?? 0);
+}
+
+/** Tops `target` up with friendbot funds: each fresh account is merged into it (about 10,000 XLM). */
+export async function topUp(target: Keypair, minXlm: number) {
+  for (let i = 0; i < 4 && (await xlmBalance(target.publicKey())) < minXlm; i++) {
+    const donor = Keypair.random();
+    await server.fundAddress(donor.publicKey());
+    await submitClassic(donor, Operation.accountMerge({ destination: target.publicKey() }));
+  }
+}
+
+async function submitClassic(source: Keypair, op: xdr.Operation) {
+  const account = await server.getAccount(source.publicKey());
+  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    .addOperation(op)
+    .setTimeout(60)
+    .build();
+  tx.sign(source);
+  const sent = await server.sendTransaction(tx);
+  if (sent.status === "ERROR") throw new Error("classic tx failed");
+  await server.pollTransaction(sent.hash, { attempts: 30, sleepStrategy: rpc.LinearSleepStrategy });
+}
+
