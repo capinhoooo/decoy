@@ -78,3 +78,69 @@ const deployed = keep(
 );
 const tripwire = scValToNative(deployed.returnValue!) as string;
 
+console.log(`4. fleet of ${FLEET} on ExternalRef(tripwire, "${TAG}"), index 0 is the decoy`);
+const fleetTx = keep(
+  await submit(
+    admin,
+    // init_args for each pool's constructor: the reference AMM takes (token_a, token_b).
+    invoke(tripwire, "deploy_fleet", [
+      sc.u32(FLEET),
+      sc.vec([sc.addr(dca), sc.addr(dcb)]),
+      sc.bytes(randomBytes(32).toString("hex")),
+    ]),
+    "deploy_fleet",
+  ),
+);
+const fleet = scValToNative(fleetTx.returnValue!) as string[];
+
+console.log("5. fund bounty, seed liquidity, checkpoint every pool");
+keep(
+  await submit(
+    admin,
+    invoke(xlm, "transfer", [sc.addr(admin.publicKey()), sc.addr(tripwire), sc.i128(BOUNTY)]),
+    "fund bounty",
+  ),
+);
+for (const [i, pool] of fleet.entries()) {
+  const m = i === 0 ? 1n : PROD_MULT;
+  // admin issues DCA/DCB, so its transfers mint and no trustline is needed.
+  keep(
+    await submit(
+      admin,
+      invoke(pool, "deposit", [
+        sc.addr(admin.publicKey()),
+        sc.i128(DECOY.a * m),
+        sc.i128(DECOY.b * m),
+        // Slippage bound: a front-run first deposit would mint us fewer shares.
+        sc.i128(firstDepositShares(DECOY.a * m, DECOY.b * m)),
+      ]),
+      `seed ${i === 0 ? "decoy" : `pool ${i}`}`,
+    ),
+  );
+  keep(await submit(admin, invoke(tripwire, "poke", [sc.addr(pool)]), `poke ${i}`));
+}
+
+const status = await read(tripwire, "status");
+const versions = await read(tripwire, "versions");
+writeProofs({
+  network: "testnet",
+  rpcUrl: RPC_URL,
+  generatedAt: new Date().toISOString(),
+  contracts: {
+    tripwire,
+    decoy: fleet[0],
+    production: fleet.slice(1),
+    tokens: { DCA: dca, DCB: dcb, XLM: xlm },
+    registry: REGISTRY,
+  },
+  tag: { owner: tripwire, name: TAG },
+  registryName: REGISTRY_NAME,
+  wasm: hashes,
+  bounty: BOUNTY.toString(),
+  patchDelaySecs: Number(PATCH_DELAY_SECS),
+  admin: admin.publicKey(),
+  transactions: txs,
+});
+console.log(`\nstatus=${JSON.stringify(status)} versions=${JSON.stringify(versions)}`);
+console.log(`tripwire ${explorer("contract", tripwire)}`);
+console.log("wrote proofs/testnet.json");
