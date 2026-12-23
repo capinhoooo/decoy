@@ -63,3 +63,65 @@ if (published && hex(published) === v2) {
   );
 }
 
+console.log(`2. wait for the timelock (eta ${new Date(Number(pending.eta) * 1000).toISOString()}), then apply_patch`);
+while (Date.now() / 1000 < Number(pending.eta) + 6) await Bun.sleep(2_000);
+// Permissionless: any funded account can apply a due, published patch.
+keep(await submit(admin, invoke(tripwire, "apply_patch", []), "apply_patch"));
+console.log(`  versions after patch: ${JSON.stringify(await read(tripwire, "versions"))}`);
+
+console.log("3. rotate in a fresh decoy, refund the bounty, seed and checkpoint it");
+const rotated = keep(
+  await submit(
+    admin,
+    invoke(tripwire, "rotate_decoy", [sc.vec([sc.addr(tokens.DCA), sc.addr(tokens.DCB)]), sc.bytes(randomBytes(32).toString("hex"))]),
+    "rotate_decoy",
+  ),
+);
+const decoy = scValToNative(rotated.returnValue!) as string;
+const bounty = BigInt(proofs.bounty);
+keep(
+  await submit(
+    admin,
+    invoke(tokens.XLM, "transfer", [sc.addr(admin.publicKey()), sc.addr(tripwire), sc.i128(bounty)]),
+    "refund bounty",
+  ),
+);
+keep(
+  await submit(
+    admin,
+    invoke(decoy, "deposit", [
+      sc.addr(admin.publicKey()),
+      sc.i128(1_000n * UNIT),
+      sc.i128(2_000n * UNIT),
+      sc.i128(firstDepositShares(1_000n * UNIT, 2_000n * UNIT)),
+    ]),
+    "seed new decoy",
+  ),
+);
+keep(await submit(admin, invoke(tripwire, "poke", [sc.addr(decoy)]), "poke new decoy"));
+
+const status = await read(tripwire, "status");
+const versions = await read(tripwire, "versions");
+console.log(`  status=${JSON.stringify(status)} versions=${JSON.stringify(versions)} decoy=${decoy}`);
+writeProofs(
+  JSON.parse(
+    JSON.stringify(
+      {
+        ...proofs,
+        contracts: { ...proofs.contracts, decoy, previousDecoys: [...(proofs.contracts.previousDecoys ?? []), proofs.contracts.decoy] },
+        wasm: { ...proofs.wasm, pool_v2: v2 },
+        lifecycle: {
+          ranAt: new Date().toISOString(),
+          publishedVersion: pending.version,
+          patchedHash: v2,
+          newDecoy: decoy,
+          status,
+          versions,
+        },
+        transactions: [...proofs.transactions, ...txs],
+      },
+      (_, v) => (typeof v === "bigint" ? v.toString() : v),
+    ),
+  ),
+);
+console.log(`tripwire ${explorer("contract", tripwire)}\nwrote proofs/testnet.json (${txs.length} txs)`);
