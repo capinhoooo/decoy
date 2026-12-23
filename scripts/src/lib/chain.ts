@@ -135,3 +135,44 @@ export async function submit(
   };
 }
 
+export function invoke(contractId: string, method: string, args: xdr.ScVal[]): xdr.Operation {
+  return new Contract(contractId).call(method, ...args);
+}
+
+/** Read-only call: simulated from a null source account, nothing is signed or sent. */
+export async function read(contractId: string, method: string, args: xdr.ScVal[] = []) {
+  const tx = new TransactionBuilder(new Account(NULL_ACCOUNT, "0"), {
+    fee: BASE_FEE,
+    networkPassphrase: PASSPHRASE,
+  })
+    .addOperation(invoke(contractId, method, args))
+    .setTimeout(60)
+    .build();
+  const sim = await retry(() => server.simulateTransaction(tx));
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`${method}: ${sim.error}`);
+  return sim.result ? scValToNative(sim.result.retval) : undefined;
+}
+
+export const sc = {
+  addr: (a: string) => new Address(a).toScVal(),
+  str: (s: string) => nativeToScVal(s, { type: "string" }),
+  i128: (n: bigint) => nativeToScVal(n, { type: "i128" }),
+  u32: (n: number) => nativeToScVal(n, { type: "u32" }),
+  u64: (n: bigint) => nativeToScVal(n, { type: "u64" }),
+  bytes: (hex: string) => nativeToScVal(Buffer.from(hex, "hex")),
+  bool: (b: boolean) => nativeToScVal(b),
+  vec: (items: xdr.ScVal[]) => xdr.ScVal.scvVec(items),
+};
+
+/** SAC for a classic asset issued by `issuer`, created on first use. */
+export async function ensureSac(issuer: Keypair, code: string): Promise<string> {
+  const asset = new Asset(code, issuer.publicKey());
+  const id = asset.contractId(PASSPHRASE);
+  const exists = await server
+    .getContractData(id, xdr.ScVal.scvLedgerKeyContractInstance())
+    .then(() => true)
+    .catch(() => false);
+  if (!exists) await submit(issuer, Operation.createStellarAssetContract({ asset }), `sac ${code}`);
+  return id;
+}
+
