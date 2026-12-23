@@ -61,3 +61,30 @@ const RIBBONS: Array<[string, number, string, string]> = [
   ],
 ]
 
+/** Pool bars: [x, y, w, h, wickTop, wickBottom]. */
+const BARS: Array<[number, number, number, number, number, number]> = [
+  [80, 160, 150, 190, 60, 90],
+  [300, 420, 120, 150, 80, 70],
+  [470, 90, 170, 210, 50, 120],
+  [700, 520, 140, 170, 90, 60],
+  [900, 240, 180, 230, 70, 90],
+  [1130, 600, 120, 160, 60, 80],
+  [1300, 140, 160, 200, 80, 70],
+  [1480, 470, 140, 180, 70, 90],
+  [200, 700, 130, 140, 60, 50],
+  [1020, 760, 150, 130, 50, 60],
+]
+
+const TICKETS = Array.from({ length: 22 }, (_, i) => {
+  const a = (i / 22) * Math.PI * 2
+  const r = 300 + (i % 4) * 90
+  return {
+    x: Math.cos(a) * r,
+    y: Math.sin(a) * r * 0.62,
+    rot: (a * 180) / Math.PI + 90,
+    label: i % 3 ? 'paid' : 'frozen',
+  }
+})
+
+const D = 16
+
