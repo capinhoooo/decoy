@@ -64,3 +64,74 @@ export async function loadKeys(names: string[]): Promise<Record<string, Keypair>
   return out;
 }
 
+export function wasm(name: string): Buffer {
+  return readFileSync(resolve(WASM_DIR, `${name}.wasm`));
+}
+
+export function wasmHash(name: string): string {
+  return Buffer.from(hash(wasm(name))).toString("hex");
+}
+
+/** Retries transient RPC overload ("preflight queue full", 429, 5xx) with backoff. */
+export async function retry<T>(fn: () => Promise<T>, attempts = 6): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn();
+    } catch (e: any) {
+      const msg = String(e?.message ?? e);
+      const transient = e?.code === -32004 || /queue full|429|50[234]|ECONNRESET|timeout/i.test(msg);
+      if (!transient || i >= attempts - 1) throw e;
+      await Bun.sleep(1_000 * 2 ** i);
+    }
+  }
+}
+
+/** Simulates, assembles, signs, sends and waits. Throws with decoded diagnostics on failure. */
+export async function submit(
+  source: Keypair,
+  op: xdr.Operation,
+  label: string,
+): Promise<{ proof: TxProof; returnValue?: xdr.ScVal }> {
+  const account = await retry(() => server.getAccount(source.publicKey()));
+  const raw = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    .addOperation(op)
+    .setTimeout(60)
+    .build();
+  const sim = await retry(() => server.simulateTransaction(raw));
+  if (rpc.Api.isSimulationError(sim)) {
+    throw new Error(`${label}: simulation failed: ${sim.error}`);
+  }
+  const tx = rpc.assembleTransaction(raw, sim).build();
+  tx.sign(source);
+  const sent = await retry(() => server.sendTransaction(tx));
+  if (sent.status === "ERROR") {
+    throw new Error(`${label}: send failed: ${sent.errorResult?.toXDR("base64")}`);
+  }
+  const res = await server.pollTransaction(sent.hash, {
+    attempts: 30,
+    sleepStrategy: rpc.LinearSleepStrategy,
+  });
+  if (res.status === rpc.Api.GetTransactionStatus.NOT_FOUND) {
+    throw new Error(`${label}: ${sent.hash} not found after polling`);
+  }
+  const proof: TxProof = {
+    label,
+    hash: sent.hash,
+    ledger: res.ledger,
+    createdAt: res.createdAt,
+    status: res.status === rpc.Api.GetTransactionStatus.SUCCESS ? "SUCCESS" : "FAILED",
+    envelopeXdr: res.envelopeXdr.toXDR("base64"),
+    resultXdr: res.resultXdr.toXDR("base64"),
+    resultMetaXdr: res.resultMetaXdr.toXDR("base64"),
+  };
+  if (proof.status !== "SUCCESS") {
+    const diag = rpc.inspectDiagnosticEvents(res);
+    throw new Error(`${label}: ${sent.hash} failed: ${JSON.stringify(diag.slice(-3))}`);
+  }
+  console.log(`  ${label}: ${sent.hash}`);
+  return {
+    proof,
+    returnValue: res.status === rpc.Api.GetTransactionStatus.SUCCESS ? res.returnValue : undefined,
+  };
+}
+
