@@ -128,3 +128,61 @@ refusals.push({
   ...(await expectFailure(thief.publicKey(), claimOp(thief.publicKey(), exploit, reveal))),
 });
 
+console.log("4. THE HACK IS THE OFF SWITCH: one tx drains the decoy, pays the hunter, freezes the fleet");
+await waitLedgers(1);
+const before = await Promise.all([decoy, ...production].map((p) => read(p, "state")));
+const claim = keep(await submit(hunter, claimOp(hunter.publicKey(), exploit, reveal), "claim"));
+const after = {
+  status: await read(tripwire, "status"),
+  versions: await read(tripwire, "versions"),
+  states: await Promise.all([decoy, ...production].map((p) => read(p, "state"))),
+};
+console.log(`  ${explorer("tx", claim.proof.hash)}`);
+console.log(`  status=${JSON.stringify(after.status, (_, v) => (typeof v === "bigint" ? v.toString() : v))} versions=${JSON.stringify(after.versions)}`);
+
+console.log("5. LPs keep their exit; trading is refused");
+const shares = (await read(production[0], "shares", [sc.addr(admin.publicKey())])) as bigint;
+keep(await submit(admin, invoke(production[0], "withdraw", [sc.addr(admin.publicKey()), sc.i128(shares / 10n)]), "LP withdraw (frozen pool)"));
+refusals.push({
+  label: "swap on a frozen pool refused",
+  expected: "#1000 EnforcedPause",
+  ...(await expectFailure(admin.publicKey(), invoke(production[1] ?? production[0], "swap", [sc.addr(admin.publicKey()), sc.bool(true), sc.i128(1_0000000n), sc.i128(0n)]))),
+});
+
+console.log("6. patch: timelocked and gated on the Stellar Registry");
+const v2 = wasmHash("pool_v2");
+const version = await nextVersion(proofs.contracts.registry, proofs.registryName);
+keep(await submit(admin, invoke(tripwire, "propose_patch", [sc.bytes(v2), sc.str(version)]), `propose_patch v2 ${version}`));
+refusals.push({
+  label: "patch before the timelock refused",
+  expected: "#8 TooEarly",
+  ...(await expectFailure(admin.publicKey(), invoke(tripwire, "apply_patch", []))),
+});
+console.log(`  pending: ${JSON.stringify(await read(tripwire, "pending"), (_, v) => (typeof v === "bigint" ? v.toString() : v))}`);
+console.log(`  after the delay, apply_patch needs the Registry to publish decoy-pool ${version} = v2 (bun run patch)`);
+
+const bigints = (_: string, v: unknown) =>
+  typeof v === "bigint" ? v.toString() : v instanceof Uint8Array ? Buffer.from(v).toString("hex") : v;
+writeProofs(
+  JSON.parse(
+    JSON.stringify(
+      {
+        ...proofs,
+        demo: {
+          ranAt: new Date().toISOString(),
+          hunter: hunter.publicKey(),
+          exploit,
+          greedy,
+          claimTx: claim.proof.hash,
+          before,
+          after,
+          refusals,
+        },
+        transactions: [...proofs.transactions, ...txs],
+      },
+      bigints,
+    ),
+  ),
+);
+console.log(`\nwrote proofs/testnet.json (${txs.length} txs, ${refusals.length} refusals)`);
+
