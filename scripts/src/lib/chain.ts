@@ -233,3 +233,62 @@ async function submitClassic(source: Keypair, op: xdr.Operation) {
   await server.pollTransaction(sent.hash, { attempts: 30, sleepStrategy: rpc.LinearSleepStrategy });
 }
 
+/** First-deposit shares for (a, b): isqrt(a*b) minus the 1,000 the pool locks forever. */
+export function firstDepositShares(a: bigint, b: bigint): bigint {
+  let x = a * b;
+  let y = (x + 1n) / 2n;
+  while (y < x) [x, y] = [y, (y + (a * b) / y) / 2n];
+  return x - 1_000n;
+}
+
+/** Next free patch version for `name`: the Registry only accepts strictly greater versions. */
+export async function nextVersion(registry: string, name: string, floor = "0.2.0"): Promise<string> {
+  const current = (await read(registry, "current_version", [sc.str(name)]).catch(() => null)) as string | null;
+  if (!current) return floor;
+  const [maj, min, pat] = current.split(".").map(Number);
+  return `${maj}.${min}.${pat + 1}`;
+}
+
+export function readProofs(): any {
+  return existsSync(PROOFS) ? JSON.parse(readFileSync(PROOFS, "utf8")) : null;
+}
+
+export function writeProofs(data: unknown) {
+  mkdirSync(dirname(PROOFS), { recursive: true });
+  writeFileSync(PROOFS, JSON.stringify(data, null, 2) + "\n");
+}
+
+export const explorer = (kind: "tx" | "contract", id: string) =>
+  `https://stellar.expert/explorer/testnet/${kind}/${id}`;
+
+/** Contract address a deployer will get for `salt`, as the host derives it (CAP-46). */
+export function contractIdFor(deployer: string, salt: Buffer): string {
+  const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
+    new xdr.HashIdPreimageContractId({
+      networkId: hash(Buffer.from(PASSPHRASE)),
+      contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+        new xdr.ContractIdPreimageFromAddress({
+          address: new Address(deployer).toScAddress(),
+          salt,
+        }),
+      ),
+    }),
+  );
+  return StrKey.encodeContract(hash(preimage.toXDR()));
+}
+
+/** Simulation-only call that is expected to fail; returns the contract error code. */
+export async function expectFailure(
+  source: string,
+  op: xdr.Operation,
+): Promise<{ error: string; code?: number }> {
+  const account = await server.getAccount(source);
+  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    .addOperation(op)
+    .setTimeout(60)
+    .build();
+  const sim = await server.simulateTransaction(tx);
+  if (!rpc.Api.isSimulationError(sim)) throw new Error("expected the simulation to fail");
+  const m = /Error\(Contract, #(\d+)\)/.exec(sim.error);
+  return { error: sim.error.split("\n")[0], code: m ? Number(m[1]) : undefined };
+}
