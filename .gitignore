@@ -1,0 +1,41 @@
+# Allowlist: this folder also holds private research notes that must never be pushed.
+/*
+!/.gitignore
+!/README.md
+!/HUNTERS.md
+!/LICENSE
+!/package.json
+!/bun.lock
+!/docker-compose.yml
+!/.env.example
+!/contracts/
+!/backend/
+!/web/
+!/scripts/
+!/proofs/
+!/docs/
+
+# Build output and secrets inside allowed dirs
+target/
+node_modules/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+/backend/prisma/generated/
+.output/
+.tanstack/
+dist/
+memory/
+test_snapshots/
+
+# Agent notes and local tool state are private.
+.claude/
+.playwright-mcp/
+
+# Local notes.
+AGENTS.md
+CLAUDE.md
+.mcp.json
+docs/DEMO_SCRIPT.md
