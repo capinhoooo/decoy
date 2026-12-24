@@ -430,3 +430,30 @@ bun run verify     # every on-chain claim, public RPC only
 | `stellar decoy` says "no identity" | The CLI has no default key | `stellar keys use <name>`; reads only simulate |
 | The web says "Switch your wallet to testnet." | The wallet is on another network | Switch the wallet to testnet |
 
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph CHAIN[Stellar testnet]
+    TW[Tripwire] ==>|owns tag decoy-pool| TAG[(CAP-85 tag)]
+    TAG ==> P0[Decoy pool]
+    TAG ==> P1[Production pool 1]
+    TAG ==> P2[Production pool 2]
+    TW ==>|fetch_hash| REG[Stellar Registry]
+  end
+  subgraph BE[Backend: Bun, Fastify, Prisma]
+    KEEP[Keeper: poke, trip_breach] ==> TW
+    LIVE[Keepalive: bump] ==> TW
+    IDX[Events indexer] ==> DB[(Postgres)]
+    ALERT[Alert rules] ==> DB
+    API[REST /v1]
+  end
+  CHAIN ==>|getEvents, simulate| BE
+  WEB[Web: TanStack Start] ==> API
+  WEB -.->|fallback reads| CHAIN
+  WALLET[Wallet] ==>|signs| CHAIN
+  CLI[stellar decoy plugin] ==> CHAIN
+```
+
+The keeper checks every pool's value per share against its checkpoint every 5 minutes; a fall trips the breach before anything else, otherwise it pokes pools whose value rose. The events indexer runs every 10 seconds. Alerts are stored, logged and optionally sent to a webhook signed with HMAC-SHA256.
+
