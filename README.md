@@ -588,3 +588,7 @@ Timeline and proofs: the claim transaction step by step, and every transaction o
 
 ![Proofs](docs/screenshots/proofs.png)
 
+## Disclaimers
+
+Decoy runs on Stellar testnet. The pools are a demonstration AMM, the bounty is testnet XLM, and nothing here is financial advice or an offer of a real bounty. Decoy is not affiliated with the Stellar Development Foundation.
+
