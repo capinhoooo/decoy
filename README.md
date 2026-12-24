@@ -372,3 +372,15 @@ sequenceDiagram
 - *What it does.* The web uses Stellar Wallets Kit and simulates every write before asking for a signature. The `stellar decoy` plugin is found by the Stellar CLI on `PATH` and signs only through `stellar contract invoke`, so keys never touch the script.
 - *Key files.* [`KitBridge.tsx`](web/src/components/wallet/KitBridge.tsx), [`stellar-decoy.ts`](scripts/bin/stellar-decoy.ts).
 
+## Repo layout
+
+| Path | What |
+|---|---|
+| [`contracts/`](contracts/README.md) | Tripwire, pools (v1 with the planted bug, v2 patched, frozen), demo exploits, tests. See [contracts/README.md](contracts/README.md) |
+| [`backend/`](backend/README.md) | API, keeper, events indexer, keepalive, alerts. See [backend/README.md](backend/README.md) |
+| [`web/`](web/README.md) | TanStack Start app. See [web/README.md](web/README.md) |
+| [`scripts/`](scripts/README.md) | Deploy, demo, patch, verify, keeper and the `stellar decoy` plugin. See [scripts/README.md](scripts/README.md) |
+| [`proofs/testnet.json`](proofs/testnet.json) | Every testnet transaction with envelope, result and meta XDR |
+| [`docs/screenshots/`](docs/screenshots) | README screenshots of the current build |
+| [`docker-compose.yml`](docker-compose.yml) | Postgres, API and web, one command |
+
