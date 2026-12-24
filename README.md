@@ -420,3 +420,13 @@ bun run verify     # every on-chain claim, public RPC only
 
 `bun run demo` builds the contracts, deploys a fresh fleet, runs the whole claim and patch story and rewrites `proofs/testnet.json`. On testnet in December 2026 a first Wasm upload cost thousands of XLM in rent, so this needs several friendbot-funded accounts; judges do not need it, since `verify` checks the existing deployment.
 
+## If something is down
+
+| Symptom | Cause | What to do |
+|---|---|---|
+| The web shows "live from RPC (backend offline)" | The API is unreachable | Nothing: status and fleet are read straight from Soroban RPC, proofs from the bundled copy |
+| `verify` reports a transaction not found on RPC | Public RPC keeps 7 days | It falls back to Horizon and then to the stored XDR in `proofs/testnet.json` |
+| Keeper logs a low balance | Testnet rent spiked the fee | On testnet the keeper tops itself up from friendbot |
+| `stellar decoy` says "no identity" | The CLI has no default key | `stellar keys use <name>`; reads only simulate |
+| The web says "Switch your wallet to testnet." | The wallet is on another network | Switch the wallet to testnet |
+
