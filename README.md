@@ -482,3 +482,17 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | First upload of an 8.5 KB Wasm | about 3,171 XLM | measured 2026-12-22, testnet rent spike with live state at 7.22 GB against a 7 GB target |
 | Running the backend | One small container plus Postgres | keeper every 5 min, indexer every 10 s, keepalive every 6 h |
 
+## What is real and what is not
+
+| Part | Status |
+|---|---|
+| Contracts and transactions | Real, on Stellar **testnet**. Not deployed to mainnet. |
+| Pools | A minimal constant-product AMM written for this project, not an existing protocol. `pool_v1` has a planted bug so the demo exploit has something to break. |
+| The exploit | The reference exploit in [`contracts/exploit-demo`](contracts/exploit-demo/src/lib.rs#L44) breaks the planted bug. |
+| Stellar Registry | A real testnet subregistry, unverified and upgradeable by one key. |
+| Owner | A single testnet key. Production should be a multisig. |
+| Front-running | Copying a deployed exploit or its Wasm is refused. A copier who rewrites the Wasm bytes and wins the apply order inside one ledger can still race. |
+| Security review | An AI security review during the hackathon, not a third-party audit. |
+| Web and API | Run locally; not hosted. |
+| Demo video | Not recorded. |
+
