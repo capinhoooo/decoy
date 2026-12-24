@@ -496,3 +496,30 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | Web and API | Run locally; not hosted. |
 | Demo video | Not recorded. |
 
+## Security
+
+### Keys
+
+- No keys are in the repository. `.env*` files are ignored except examples. Testnet deploy keys live in the git-ignored `.decoy-keys.json`.
+- The keeper key has no privileges: `poke`, `trip_breach` and `bump` are permissionless. On testnet an ephemeral friendbot key is used when `KEEPER_SECRET` is empty.
+- The web never sees a key. Wallets sign; every write is simulated first.
+
+### Threat model
+
+The threat model follows the SDF STRIDE template. Highlights:
+
+| Threat | Mitigation |
+|---|---|
+| Front-runner copies a pending claim | Commit and reveal, first hunter per Wasm hash, one-ledger reveal delay, hunter signature |
+| Exploit that also drains production | `#5 GreedyExploit` reverts the whole claim |
+| Fake breach on an empty pool | `MIN_LIQUIDITY` locked shares; zero-share pools are skipped by `poke` |
+| Owner pushes a malicious patch | Timelock plus Registry hash check; re-checkpointing refuses if a pool already fell |
+| Thief drains without claiming | Permissionless `trip_breach`, run by the keeper |
+| Archived state bricks the fleet | Permissionless `bump`, keepalive worker, TTL monitors |
+| XSS and framing in the web app | CSP with script sources limited to the site, HSTS, `X-Frame-Options: DENY`, `nosniff` ([vite.config.ts](web/vite.config.ts)) |
+| API abuse | Helmet, CORS allowlist, per-IP rate limit, no stack traces to clients |
+
+### Reviews
+
+An AI security review found 2 High, 2 Medium, 1 Low and several informational findings; the Highs and the Low are fixed and the Mediums fixed or mitigated, each with a regression test. Web dependencies are audited; shipped dependencies have no critical advisories as of 2026-12-24. There is no third-party audit.
+
