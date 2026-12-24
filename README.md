@@ -43,3 +43,15 @@ Run it: [one command](#run-locally) · Check it without us: [`bun run verify`](#
 - [Screenshots](#screenshots)
 - [Disclaimers, license, AI use](#disclaimers)
 
+## The problem
+
+A protocol that deploys many copies of the same contract (pools, vaults, accounts) ships the same bug to every copy. When someone finds it, three things go wrong at once: the finder has no guaranteed way to get paid, every copy is exposed until each one is patched, and the patch itself is a trusted admin upgrade that users have to take on faith.
+
+| What we found | Source | Date |
+|---|---|---|
+| CAP-85 adds an executable type "that refers to an entry managed by another contract, thus allowing for atomic upgrades of many contracts at once." The owner contract stores the Wasm hash under a tag. | [CAP-85, Externally managed contract executables](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0085.md) (Final, protocol 28) | read 2026-12-24 |
+| The same mechanism that upgrades a fleet in one call can also stop it in one call: point the tag at a build that refuses swaps and deposits. | [`freeze`](contracts/tripwire/src/lib.rs#L268) is one `executable_refs().set` | built 2026-12-22 |
+| A claim that pays the hunter must not be copyable from the mempool. A plain "first valid exploit wins" lets a watcher replay it. | [Hydra, Breidenbach et al., USENIX Security 2018](https://www.usenix.org/conference/usenixsecurity18/presentation/breindenbach) | 2026-12-23 |
+| SDF listed "fleet upgrades via P28 shared executables" among the hackathon's ideas. Other entries build fleet upgrades; Decoy uses the tag as a kill switch tied to an on-chain bounty. | [Full Orbit ideas](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/ideas) | read 2026-12-21 |
+| A patch should not need trust in the owner's key alone. The Stellar Registry publishes Wasm hashes by name and version. | [`apply_patch`](contracts/tripwire/src/lib.rs#L614) refuses any hash the Registry does not list | 2026-12-22 |
+
