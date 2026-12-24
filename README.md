@@ -55,3 +55,21 @@ A protocol that deploys many copies of the same contract (pools, vaults, account
 | SDF listed "fleet upgrades via P28 shared executables" among the hackathon's ideas. Other entries build fleet upgrades; Decoy uses the tag as a kill switch tied to an on-chain bounty. | [Full Orbit ideas](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/ideas) | read 2026-12-21 |
 | A patch should not need trust in the owner's key alone. The Stellar Registry publishes Wasm hashes by name and version. | [`apply_patch`](contracts/tripwire/src/lib.rs#L614) refuses any hash the Registry does not list | 2026-12-22 |
 
+## The solution
+
+1. **One tag, one fleet.** The tripwire contract owns the CAP-85 tag `decoy-pool`. Every pool is created with `ContractExecutable::ExternalRef(tripwire, "decoy-pool")` ([`deploy_fleet`](contracts/tripwire/src/lib.rs#L377)), so all of them run whatever Wasm the tag points at. Pool 0 is the decoy and holds real liquidity.
+2. **Commit, then claim.** A hunter first commits `sha256(hunter, exploit, salt)` together with the exploit's Wasm hash ([`commit`](contracts/tripwire/src/lib.rs#L461)). The first hunter to commit a given Wasm hash owns it. One ledger later the hunter reveals in [`claim`](contracts/tripwire/src/lib.rs#L485).
+3. **The claim is the proof.** `claim` snapshots value per share of every pool, calls the exploit's `run(decoy)`, and checks the result: the decoy must have fallen (else `#4 NotBreached`) and no production pool may have moved (else `#5 GreedyExploit`, and the whole transaction rolls back).
+4. **Pay and freeze in the same transaction.** On success it repoints the tag to `pool_frozen`, then pays the bounty. Swaps and deposits now refuse with `#1000 EnforcedPause`; withdraw keeps working on every pool.
+5. **Keeper for thieves.** A thief who drains a pool without claiming leaves it below its checkpoint. [`trip_breach`](contracts/tripwire/src/lib.rs#L562) is permissionless and freezes the fleet; the backend keeper calls it automatically.
+6. **Patch through a timelock and the Registry.** The owner proposes a new hash ([`propose_patch`](contracts/tripwire/src/lib.rs#L574)), waits `patch_delay_secs`, and [`apply_patch`](contracts/tripwire/src/lib.rs#L614) installs it only if the Stellar Registry lists that exact hash for that version. Then a fresh decoy is rotated in.
+7. **Keep it alive.** Rent is real on Soroban. [`bump`](contracts/tripwire/src/lib.rs#L702) is permissionless and extends the tag, code and every pool; the backend keepalive worker calls it.
+8. **Hunter tools.** A `stellar decoy` CLI plugin, a reference exploit to copy, and a browser flow that simulates every claim before it can be sent.
+
+In plain terms:
+
+- A whitehat gets paid by the contract, in the same transaction that proves the bug, with no triage and no negotiation.
+- The moment the bug is proven, every copy of the code stops, not just the one that was hit.
+- Liquidity providers can always withdraw.
+- The fix comes back only after a public delay and only as a hash anyone can check in the Registry.
+
