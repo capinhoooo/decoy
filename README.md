@@ -330,3 +330,45 @@ sequenceDiagram
 | Wallets | Stellar Wallets Kit (Albedo, xBull, MetaMask, GhostSig and more) | 3.0.0-beta.1 |
 | Art | Airbrush objects generated with Higgsfield (images only) | |
 
+## How Stellar is used
+
+### CAP-85 shared executables (protocol 28)
+
+- *What it does.* The tripwire owns the tag `decoy-pool` and creates every pool with `ContractExecutable::ExternalRef(ContractExecutableRef { owner: tripwire, tag })`. One `env.executable_refs().set(&tag, &hash)` changes the code of every pool at once.
+- *Why it is non-obvious.* Decoy uses the tag in both directions: upgrade (patch) and stop (freeze). Freezing must be the last step that touches pools, so a frozen build never runs half a claim. Explorers do not show `ExternalRef`, so the backend and `verify` decode the instance entry and tag hash themselves.
+- *Key files.* [`deploy_fleet`](contracts/tripwire/src/lib.rs#L377), [`ExternalRef`](contracts/tripwire/src/lib.rs#L397), [`freeze`](contracts/tripwire/src/lib.rs#L268), [`identical`](contracts/tripwire/src/lib.rs#L285), [`rotate_decoy`](contracts/tripwire/src/lib.rs#L418).
+
+### Commit and reveal claim
+
+- *What it does.* `commit` stores `sha256(hunter, exploit, salt)` in temporary storage and records the first hunter for the exploit's Wasm hash. `claim` requires the hunter's signature, a commit at least one ledger old, and that the exploit's executable is a Wasm whose hash this hunter committed first.
+- *Why it is non-obvious.* The exploit runs inside the claim, so the host's re-entry ban means it cannot call back into the tripwire. A greedy exploit that also touches production reverts the whole transaction, including its own gains.
+- *Key files.* [`commitment`](contracts/tripwire/src/lib.rs#L296), [`commit`](contracts/tripwire/src/lib.rs#L461), [`claim`](contracts/tripwire/src/lib.rs#L485), tests in [`contracts/tests/src/claim.rs`](contracts/tests/src/claim.rs#L7).
+
+### Value per share without floats
+
+- *What it does.* Each pool exposes `decoy_health() -> (U256, U256)`, value per share as a fraction. The tripwire compares fractions by cross-multiplying in `U256`.
+- *Why it is non-obvious.* An empty pool could fake a fall by exiting and re-entering at another ratio. The first deposit locks `MIN_LIQUIDITY = 1000` shares that nobody holds, so a fall always means value left the pool (AI security review H-1).
+- *Key files.* [`fell`](contracts/pool-core/src/lib.rs#L279), [`MIN_LIQUIDITY`](contracts/pool-core/src/lib.rs#L52), [`EnforcedPause = 1000`](contracts/pool-core/src/lib.rs#L30).
+
+### Stellar Registry gate and timelock
+
+- *What it does.* `propose_patch(hash, version)` queues a patch for `patch_delay_secs`. `apply_patch` reads the Registry's `fetch_hash(name, version)` and refuses unless it equals the proposed hash, and refuses on an armed fleet if any pool already fell.
+- *Key files.* [`published_hash`](contracts/tripwire/src/lib.rs#L305), [`propose_patch`](contracts/tripwire/src/lib.rs#L574), [`apply_patch`](contracts/tripwire/src/lib.rs#L614).
+
+### State archival
+
+- *What it does.* `bump` extends the tripwire instance, the tag entry, the live and frozen code, and every pool. The backend keepalive worker calls it every 6 hours, or early when any entry has under a day left.
+- *Why it is non-obvious.* Testnet rent was spiked in December 2026 (live state above its target), so extending to the maximum TTL would prepay months of rent. Decoy extends only when under a day is left, to 7 days.
+- *Key files.* [`bump`](contracts/tripwire/src/lib.rs#L702), [`ttl_window`](contracts/tripwire/src/lib.rs#L222), [`keepalive.ts`](backend/src/workers/keepalive.ts#L24).
+
+### RPC, events and fees
+
+- *What it does.* The events worker indexes tripwire and pool events with `getEvents` and pages until the cursor reaches the latest ledger. Writes go through simulation, then signing.
+- *Why it is non-obvious.* Testnet `getEvents` scans at most 10,000 ledgers per call, so an empty page does not mean caught up; the indexer reads the ledger from the cursor's TOID. When rent pushes a fee above `uint32`, the SDK's builder throws; [`signAssembled`](backend/src/lib/stellar/soroban.ts#L85) builds the inner transaction with the real resource fee and wraps it in a fee bump, as the Stellar CLI does.
+- *Key files.* [`cursorLedger`](backend/src/workers/events.ts#L33), [`signAssembled`](backend/src/lib/stellar/soroban.ts#L85).
+
+### Wallets and the CLI
+
+- *What it does.* The web uses Stellar Wallets Kit and simulates every write before asking for a signature. The `stellar decoy` plugin is found by the Stellar CLI on `PATH` and signs only through `stellar contract invoke`, so keys never touch the script.
+- *Key files.* [`KitBridge.tsx`](web/src/components/wallet/KitBridge.tsx), [`stellar-decoy.ts`](scripts/bin/stellar-decoy.ts).
+
