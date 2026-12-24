@@ -286,3 +286,21 @@ sequenceDiagram
 9. **Thief drill.** On a separate fleet, a thief drained a production pool without claiming. The public keeper called `trip_breach` and froze the fleet 4 ledgers later. A second drill with only `bun run keeper` froze in 2.
    > Real: trip [`2c3b4ac5…`](https://stellar.expert/explorer/testnet/tx/2c3b4ac5bba7bbc5cad8b161f42f16fe7c92a166a90d6b5d9139abb33300dff9), standalone [`5ad491b2…`](https://stellar.expert/explorer/testnet/tx/5ad491b24cc2d7af6cf7be5a79e79c5d1c184fbfbd0838fc8cee989ac4fd7a63)
 
+## Live deployment
+
+| What | Where |
+|---|---|
+| Tripwire (owns the tag, holds the bounty) | [`CB4NGLTP4TVJXNQDXFIWZT2BF4IAOFB4CPUNI2ZW2P64BUGBPYJTPOF6`](https://stellar.expert/explorer/testnet/contract/CB4NGLTP4TVJXNQDXFIWZT2BF4IAOFB4CPUNI2ZW2P64BUGBPYJTPOF6) |
+| Tag | `decoy-pool`, currently `pool_v2` `3cc5c13f…eb5d` (Registry `decoy-pool@0.2.1`) |
+| Decoy, pool 0 | [`CDMA2A7XDNRHVLSOAGXWR4FAXSJY5KWXJOZCBIHM7BHXFQSRK3L4DATF`](https://stellar.expert/explorer/testnet/contract/CDMA2A7XDNRHVLSOAGXWR4FAXSJY5KWXJOZCBIHM7BHXFQSRK3L4DATF) |
+| Production pool 1 | [`CAJEQ7ITDDSTU3Y2ACXSOLTT34SNSXCEB7EF7RNL7HQAUE4TARL5MQIU`](https://stellar.expert/explorer/testnet/contract/CAJEQ7ITDDSTU3Y2ACXSOLTT34SNSXCEB7EF7RNL7HQAUE4TARL5MQIU) |
+| Production pool 2 | [`CCDHTYM7WBNI7PYDLZU57COH5U3GEU6IDPMM77GV6VLYZBAWXE6Z4NUM`](https://stellar.expert/explorer/testnet/contract/CCDHTYM7WBNI7PYDLZU57COH5U3GEU6IDPMM77GV6VLYZBAWXE6Z4NUM) |
+| Previous decoy (claimed) | [`CBGC2VTWF7CHUQFK5NB4MHPF2RDJ3JDEMZW62EJLLWCNR7LUVRFDOGHZ`](https://stellar.expert/explorer/testnet/contract/CBGC2VTWF7CHUQFK5NB4MHPF2RDJ3JDEMZW62EJLLWCNR7LUVRFDOGHZ) |
+| Stellar Registry (testnet subregistry) | [`CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S`](https://stellar.expert/explorer/testnet/contract/CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S) |
+| Bounty token (native XLM SAC) | [`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`](https://stellar.expert/explorer/testnet/contract/CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC) |
+| Reference exploit used by the demo | [`CAMZASSVTSNDU57IJ4COK4R57BU3TBXFNGMWZSGYYTVGTFYRSQ7P5SQG`](https://stellar.expert/explorer/testnet/contract/CAMZASSVTSNDU57IJ4COK4R57BU3TBXFNGMWZSGYYTVGTFYRSQ7P5SQG) |
+| Owner (single testnet key) | `GACWTGJYXWMQ243ZKKOBWCKPZ427WCLMI2NJ563S7NSMBPLUF5VYBRVO` |
+| Breach-drill fleet (separate, frozen) | tripwire `CDWENXJZ75DWS57MY7GTLP5BSZKRDENJFVYMSUM5YV6UZJICH254DVE2` |
+| Wasm hashes | `tripwire` `d7eff680…254a`, `pool_v1` `be5112c0…0b5e`, `pool_v2` `3cc5c13f…eb5d`, `pool_frozen` `bd96a383…0373` |
+| Web and API | Not hosted. `docker compose up` runs both locally against this deployment. |
+
