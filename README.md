@@ -83,3 +83,53 @@ In plain terms:
 | Keeper (anyone) | `poke`, `trip_breach` and `bump` are permissionless; the backend runs them, and anyone can from the web or CLI. |
 | Anyone verifying | `bun run verify` reads public testnet RPC with no key and checks every claim in this README. |
 
+## Adopt Decoy
+
+Decoy is for any Soroban protocol that runs many copies of one contract and can state one number that must never fall: an AMM's pools, a vault's share classes, a lending market per asset. The tripwire is not tied to the demo AMM; the same contract claims and freezes a fleet of ERC-4626 style vaults in [`vault_fleet_claim_pays_and_freezes_with_the_same_tripwire`](contracts/tests/src/generic.rs#L16).
+
+### What your contract adds
+
+One read the tripwire calls to judge a breach, and one it reports:
+
+```rust
+/// Value per share as a fraction. Must never fall unless value really left the contract.
+pub fn decoy_health(env: Env) -> (U256, U256) {
+    let u = |x: i128| U256::from_u128(&env, x as u128);
+    (u(total_assets(&env)), u(total_shares(&env)))
+}
+
+pub fn version(_env: Env) -> u32 { 2 }
+```
+
+That is the [vault fixture's](contracts/vault-mock/src/lib.rs#L82) implementation; the demo pools return reserves over shares ([`pool-v2`](contracts/pool-v2/src/lib.rs#L54)). Expose `paused()` as well if your users or tools read OpenZeppelin's Pausable.
+
+### What you ship next to it
+
+| Build | Rule |
+|---|---|
+| Your live build | Unchanged logic plus `decoy_health` |
+| A frozen build of the same code | Calls that bring value in or move it around (swap, deposit, borrow) refuse with `#1000 EnforcedPause`; every exit (withdraw, repay, redeem) keeps working. [`pool-frozen`](contracts/pool-frozen/src/lib.rs) is the pattern. |
+| A first-deposit guard | Lock a minimum of shares on the first deposit so the invariant cannot be reset on an empty contract ([`MIN_LIQUIDITY`](contracts/pool-core/src/lib.rs#L52)) |
+
+### How your contracts join
+
+| Path | How | Status |
+|---|---|---|
+| New deployments | The tripwire creates them on `ExternalRef(tripwire, your_tag)` with `deploy_fleet(count, init_args, salt)`. They are fleet members: checked in every claim, watched by `poke` and `trip_breach`. | Live on testnet, tested |
+| Existing upgradeable contracts | CAP-85 adds `update_current_contract_executable_ref`, and the CAP says contracts "may freely change executable between the direct Wasm hash and executable reference". In `soroban-sdk` 30 that is one call in your upgrade function: `env.deployer().update_current_contract(ContractExecutable::ExternalRef(ContractExecutableRef { owner: tripwire, tag }))`. The contract then runs the tag's code, so it follows every patch and every freeze. | Works today, but the tripwire does not yet treat it as a fleet member: `poke` and `trip_breach` refuse it with `#6 NotInFleet` ([test](contracts/tests/src/fleet.rs#L65)), so a theft from it is not tripped automatically. An `enroll` entry point is planned. |
+
+### What you trust, and what you do not
+
+- **You hand code control to the tag owner.** The SDK says it plainly: with `ExternalRef`, "the owner now controls and can update the Wasm of the current contract." Decoy limits that power: a patch waits `patch_delay_secs` (capped at 30 days) in public, applies only if the Stellar Registry lists the exact hash for that version, and refuses to re-arm over a breach nobody tripped. Production should put the owner behind a multisig.
+- **You do not trust the hunter.** The contract decides; a greedy exploit reverts, a copied exploit is refused, and the bounty is paid only when your invariant fell on the decoy and nowhere else.
+- **Your users keep their exit.** A freeze never blocks withdrawals.
+
+### What it does not catch
+
+A bug that never lowers `decoy_health` (governance capture, a frozen-funds bug, an oracle error that does not move value per share), and a bug that only shows on production state the decoy does not have. Size the bounty against what a thief could take from the whole fleet, so that claiming pays better than stealing; the keeper covers the thief who steals anyway. The bounty can be any SEP-41 token, a stablecoin included: `bounty_token` is a constructor argument, and the demo uses native XLM.
+
+### Roadmap for adopters
+
+- `enroll(contract)` so existing contracts that switched to the tag become full fleet members.
+- One tripwire per tag with multiple tags per protocol (pools and vaults side by side).
+
