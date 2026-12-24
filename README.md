@@ -457,3 +457,15 @@ flowchart LR
 
 The keeper checks every pool's value per share against its checkpoint every 5 minutes; a fall trips the breach before anything else, otherwise it pokes pools whose value rose. The events indexer runs every 10 seconds. Alerts are stored, logged and optionally sent to a webhook signed with HMAC-SHA256.
 
+## Claims and how to check them
+
+| # | Claim | Check command | Result (2026-12-24) |
+|---|---|---|---|
+| 1 | Every on-chain claim in this README holds | `bun run verify` | `ALL CHECKS PASSED` |
+| 2 | All pools share one executable | `curl -s $API/v1/fleet \| jq -c '.pools[].executable.type'` | `"externalRef"` three times |
+| 3 | The fleet is armed and identical | `curl -s $API/v1/status \| jq -c '{state: .status.state, identical}'` | `{"state":"armed","identical":true}` |
+| 4 | The claim paid and froze in one transaction | open tx [`777d6d74…`](https://stellar.expert/explorer/testnet/tx/777d6d742d8c4b1b4b5d2d30d832429be56a3a001c0bb7b0cf06b5eb75075662) | one `invoke_host_function`, successful |
+| 5 | Tests pass | `bun run test` | 46 contract, 188 backend, 18 web |
+| 6 | The CLI plugin reads the fleet | `stellar decoy status` | `status "Armed"`, `fleet 3 pools on tag "decoy-pool"` |
+| 7 | The reference exploit builds | `stellar decoy scaffold my-exploit && cd my-exploit && stellar contract build` | 3,169 byte Wasm |
+
