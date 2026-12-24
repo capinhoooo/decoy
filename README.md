@@ -73,3 +73,13 @@ In plain terms:
 - Liquidity providers can always withdraw.
 - The fix comes back only after a public delay and only as a hash anyone can check in the Registry.
 
+## What each party gets
+
+| Party | What they get |
+|---|---|
+| Protocol team | A bounty that cannot be withheld, an automatic fleet-wide stop on the first proven exploit, and a patch path that is public, delayed and Registry-checked. |
+| Whitehat hunter | Payment by contract, front-running protection through commit and reveal, a CLI plugin, a reference exploit and a browser flow that simulates before sending. |
+| Liquidity provider | Withdraw stays open on a frozen pool, proven on testnet (tx `e7a06393…`). |
+| Keeper (anyone) | `poke`, `trip_breach` and `bump` are permissionless; the backend runs them, and anyone can from the web or CLI. |
+| Anyone verifying | `bun run verify` reads public testnet RPC with no key and checks every claim in this README. |
+
