@@ -238,3 +238,51 @@ fleet     3 pools on tag "decoy-pool"
 
 The plugin needs a CLI identity as the simulation source (`stellar keys use <name>`).
 
+## The full lifecycle, one real claim
+
+Everything below happened on testnet on 2026-12-22 and is recorded in [`proofs/testnet.json`](proofs/testnet.json).
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant H as Hunter
+  participant T as Tripwire
+  participant X as Exploit contract
+  participant D as Decoy pool
+  participant P as Production pools
+  participant R as Stellar Registry
+  H->>T: commit(hunter, sha256(hunter, exploit, salt), wasm_hash)
+  H->>X: deploy exploit (one ledger later)
+  H->>T: claim(hunter, exploit, salt)
+  T->>D: decoy_health() snapshot
+  T->>P: decoy_health() snapshot
+  T->>X: run(decoy)
+  X->>D: drain
+  T->>D: value per share fell? yes
+  T->>P: value per share unchanged? yes
+  T->>T: executable_refs().set(tag, frozen_hash)
+  T->>H: transfer 100 XLM
+  Note over D,P: every pool now runs pool_frozen: swap and deposit refuse #1000, withdraw works
+  T->>T: propose_patch(v2 hash, "0.2.1"), wait 120 s
+  T->>R: fetch_hash("decoy-pool", "0.2.1")
+  T->>T: apply_patch, rotate_decoy
+```
+
+1. **Deploy.** `deploy_fleet` created three pools on `ExternalRef(tripwire, "decoy-pool")` in ledger 6,389,373.
+   > Real: tx [`f3bbef13…`](https://stellar.expert/explorer/testnet/tx/f3bbef133d2a5baacbd3462be7bd89811ad53318ae418d895f07cf377439ad32)
+2. **A greedy exploit is refused.** An exploit that also drained a production pool reverted with `#5 GreedyExploit`.
+   > Real: `demo.refusals` in [`proofs/testnet.json`](proofs/testnet.json)
+3. **Commit.** The hunter committed in ledger 6,389,389.
+   > Real: tx [`748862db…`](https://stellar.expert/explorer/testnet/tx/748862dbcc13cf44e2ee768b2b0957320246a968254c71bec67342b0c4fe5207)
+4. **A front-runner is refused.** A copier without a commit got `#13 NoCommit`; one who also committed to the hunter's Wasm got `#18 NotFirstCommit`.
+5. **Claim.** One transaction ran the exploit, took the decoy from 1,000 / 2,000 to 0 / 0, left both production pools at 10,000 / 20,000, paid 100 XLM, and froze the fleet: `Frozen(Claimed(GBJK3U…IBNP), 6389398)`, versions `[99, 99, 99]`.
+   > Real: tx [`777d6d74…`](https://stellar.expert/explorer/testnet/tx/777d6d742d8c4b1b4b5d2d30d832429be56a3a001c0bb7b0cf06b5eb75075662), ledger 6,389,398
+6. **LPs exit.** A liquidity provider withdrew from a frozen pool; a swap on it refused with `#1000`.
+   > Real: tx [`e7a06393…`](https://stellar.expert/explorer/testnet/tx/e7a06393dde6e39b6a543e45b23bf9b6ae952103293dfc52746d5458723f6ad0)
+7. **Patch.** `0.2.1` was proposed, published to the Registry, and applied after the 120 s timelock. An early `apply_patch` refused with `#8 TooEarly`.
+   > Real: Registry publish [`a46c6b25…`](https://stellar.expert/explorer/testnet/tx/a46c6b259a59f42665e0f66cfa646b8bee012ead12459d68550adfad32aa8973), apply [`19115617…`](https://stellar.expert/explorer/testnet/tx/19115617ea1d665158a3554147a7ca65f2814fd5ac70f5e1c29c97c4e8b4251d)
+8. **Re-arm.** `rotate_decoy` deployed a fresh decoy on the same tag; the fleet is Armed again on version 2.
+   > Real: tx [`d4dd6797…`](https://stellar.expert/explorer/testnet/tx/d4dd679721ee65b32dbc9b5ccd775f93a08a014faf187086e8ba3b8633a2e813)
+9. **Thief drill.** On a separate fleet, a thief drained a production pool without claiming. The public keeper called `trip_breach` and froze the fleet 4 ledgers later. A second drill with only `bun run keeper` froze in 2.
+   > Real: trip [`2c3b4ac5…`](https://stellar.expert/explorer/testnet/tx/2c3b4ac5bba7bbc5cad8b161f42f16fe7c92a166a90d6b5d9139abb33300dff9), standalone [`5ad491b2…`](https://stellar.expert/explorer/testnet/tx/5ad491b24cc2d7af6cf7be5a79e79c5d1c184fbfbd0838fc8cee989ac4fd7a63)
+
