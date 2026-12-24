@@ -523,3 +523,44 @@ The threat model follows the SDF STRIDE template. Highlights:
 
 An AI security review found 2 High, 2 Medium, 1 Low and several informational findings; the Highs and the Low are fixed and the Mediums fixed or mitigated, each with a regression test. Web dependencies are audited; shipped dependencies have no critical advisories as of 2026-12-24. There is no third-party audit.
 
+## Hackathon
+
+### Submission
+
+| | |
+|---|---|
+| Hackathon | [Stellar Hacks: Full Orbit](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/detail), "The 2026 Year in Review Hackathon" |
+| Organizer | Stellar Development Foundation, on DoraHacks |
+| Format | Virtual, open theme, single track |
+| Deadline | 2026-12-29 20:00 UTC |
+| Results | Expected mid-January 2027 |
+| Network | Stellar testnet, protocol 30 |
+
+### What the rules require
+
+| Requirement | Where |
+|---|---|
+| Open-source repo with what it does, who it is for, how to run it | This README: [The solution](#the-solution), [What each party gets](#what-each-party-gets), [Run locally](#run-locally) |
+| Runs on Stellar, with contract IDs or tx hashes | [Live deployment](#live-deployment), [`proofs/testnet.json`](proofs/testnet.json) |
+| Setup steps, env vars without secrets, one command | [Run locally](#run-locally), [`backend/.env.example`](backend/.env.example), [`web/.env.example`](web/.env.example) |
+| Say what is unfinished or mocked | [What is real and what is not](#what-is-real-and-what-is-not) |
+
+### Judging criteria
+
+| Criterion | How Decoy meets it |
+|---|---|
+| Working product (30) | One command runs the API and web against a live testnet deployment; `bun run verify` checks every on-chain claim with no key; 252 tests pass. |
+| Innovation (25) | The CAP-85 tag is used as a kill switch: the transaction that proves an exploit also pays for it and stops every copy of the code. Commit and reveal stops copied claims. Fleet upgrades alone are not new in this hackathon; Decoy builds on them. |
+| Market fit (25) | For Soroban protocols that run many copies of one contract (pools, vaults, smart accounts) and for whitehats who want payment without negotiation. Hunters get a CLI plugin and a browser flow. |
+| Code quality (20) | 46 contract tests, 188 backend tests, 18 web tests, clippy, a dependency audit and a STRIDE threat model. |
+
+### 2026 features used
+
+| Feature | Where |
+|---|---|
+| P28 shared executables (CAP-85) | The fleet, the freeze and the patch |
+| Stellar Registry | The patch gate |
+| Stellar CLI plugins | `stellar decoy` |
+| Albedo, xBull, MetaMask and more | Stellar Wallets Kit in the web |
+| Protocol 30 | soroban-sdk 30.0.0, CLI 30.1.0 |
+
