@@ -1,0 +1,18 @@
+{
+  "name": "decoy",
+  "private": true,
+  "description": "On Stellar, the hack is the off switch: an on-chain bounty that freezes a CAP-85 pool fleet in the same transaction.",
+  "license": "Apache-2.0",
+  "packageManager": "bun@1.4.4",
+  "scripts": {
+    "build:contracts": "cd contracts && stellar contract build --locked",
+    "test:contracts": "bun run build:contracts && cd contracts && cargo test --locked",
+    "deploy": "cd scripts && bun install --frozen-lockfile && bun src/deploy.ts",
+    "demo": "bun run build:contracts && bun run deploy && cd scripts && bun src/demo.ts && bun src/patch.ts",
+    "verify": "cd scripts && bun install --frozen-lockfile && bun src/verify.ts",
+    "keepalive": "cd scripts && bun src/keepalive.ts",
+    "test": "bun run test:contracts && cd backend && bun test && cd ../web && bun run test",
+    "patch": "cd scripts && bun src/patch.ts",
+    "keeper": "cd scripts && bun src/keeper.ts"
+  }
+}
