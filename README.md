@@ -133,3 +133,108 @@ A bug that never lowers `decoy_health` (governance capture, a frozen-funds bug, 
 - `enroll(contract)` so existing contracts that switched to the tag become full fleet members.
 - One tripwire per tag with multiple tags per protocol (pools and vaults side by side).
 
+## Try it in two minutes
+
+### A. Against the local API
+
+From the repo root:
+
+```sh
+docker compose up
+export API=http://localhost:3700
+```
+
+The web app is on `http://localhost:3200` and the API on `http://localhost:3700`. Outputs below were captured on 2026-12-24 against the live testnet deployment.
+
+Is it up?
+
+```sh
+curl -s $API/health
+```
+```json
+{"status":"ok","db":"ok","deployed":true}
+```
+
+Fleet status, read from chain:
+
+```sh
+curl -s $API/v1/status | jq -c '{deployed, state: .status.state, latestLedger, identical, versions, tagHash: .tagHash[0:12], bounty: .config.bounty, registryName: .config.registryName}'
+```
+```json
+{"deployed":true,"state":"armed","latestLedger":6415438,"identical":true,"versions":[2,2,2],"tagHash":"3cc5c13f191b","bounty":"1000000000","registryName":"decoy-pool"}
+```
+
+Every pool runs the shared executable (no explorer shows `ExternalRef`, so the API decodes it):
+
+```sh
+curl -s $API/v1/fleet | jq -c '.pools[] | {index, role, version, paused, executable: .executable.type}'
+```
+```json
+{"index":0,"role":"decoy","version":2,"paused":false,"executable":"externalRef"}
+{"index":1,"role":"production","version":2,"paused":false,"executable":"externalRef"}
+{"index":2,"role":"production","version":2,"paused":false,"executable":"externalRef"}
+```
+
+The commitment a hunter would publish, computed by the contract's own `commitment_of`:
+
+```sh
+curl -s "$API/v1/commitment?hunter=GAQQQ4Z5AQXR6N7Q3WP52CZZAXHKM5VITOV3OJLPNH7F6GX3MSVI4O6Z&exploit=CAMZASSVTSNDU57IJ4COK4R57BU3TBXFNGMWZSGYYTVGTFYRSQ7P5SQG&salt=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+```
+```json
+{"tripwire":"CB4NGLTP4TVJXNQDXFIWZT2BF4IAOFB4CPUNI2ZW2P64BUGBPYJTPOF6","commitment":"cec0c174e9fe9a7b3ecd3941e778ca79ecd02070b9692712b792c1f43f392096","committedAt":null}
+```
+
+Monitors that fired:
+
+```sh
+curl -s "$API/v1/alerts?limit=2" | jq -c '.alerts[] | {severity, monitorId, ledger}'
+```
+```json
+{"severity":"info","monitorId":"Info.1.M.2","ledger":6389434}
+{"severity":"info","monitorId":"Tamper.1.M.2","ledger":6389433}
+```
+
+### B. No backend at all
+
+Check every on-chain claim with public testnet RPC and no key:
+
+```sh
+bun run verify
+```
+```
+== Fleet identity: every pool runs ExternalRef(tripwire, tag)
+PASS  decoy CDMA2A7X  ExternalRef(CB4NGLTP, decoy-pool) -> 3cc5c13f191b  live until ledger 6510393
+PASS  pool CAJEQ7IT  ExternalRef(CB4NGLTP, decoy-pool) -> 3cc5c13f191b  live until ledger 6510332
+PASS  pool CCDHTYM7  ExternalRef(CB4NGLTP, decoy-pool) -> 3cc5c13f191b  live until ledger 6510332
+== Refusals recorded by the demo (simulation errors; failing txs cannot be submitted)
+PASS  greedy exploit refused  #5 GreedyExploit
+PASS  front-runner without a commit refused  #13 NoCommit
+PASS  front-runner who also commits to the hunter's exploit refused  #18 NotFirstCommit
+PASS  swap on a frozen pool refused  #1000 EnforcedPause
+PASS  patch before the timelock refused  #8 TooEarly
+== Stellar Registry gate
+PASS  Registry publishes decoy-pool@0.2.1 = the hash apply_patch installed  3cc5c13f191b
+== Breach drill: a thief skips the bounty, the public keeper freezes the fleet
+PASS  frozen 4 ledgers after the drain
+
+ALL CHECKS PASSED
+```
+
+Trimmed; run on 2026-12-24. Public testnet RPC keeps 7 days of transactions, so [`proofs/testnet.json`](proofs/testnet.json) stores the envelope, result and meta XDR of all 32 transactions and `verify` falls back to Horizon when RPC has pruned them.
+
+Or ask the chain through the Stellar CLI plugin (simulation only, nothing is signed):
+
+```sh
+export PATH="$PWD/scripts/bin:$PATH"
+stellar decoy status
+```
+```
+tripwire  CB4NGLTP4TVJXNQDXFIWZT2BF4IAOFB4CPUNI2ZW2P64BUGBPYJTPOF6
+status    "Armed"
+bounty    100 (token CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC)
+decoy     CDMA2A7XDNRHVLSOAGXWR4FAXSJY5KWXJOZCBIHM7BHXFQSRK3L4DATF
+fleet     3 pools on tag "decoy-pool"
+```
+
+The plugin needs a CLI identity as the simulation source (`stellar keys use <name>`).
+
