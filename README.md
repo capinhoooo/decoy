@@ -19,3 +19,27 @@ Run it: [one command](#run-locally) · Check it without us: [`bun run verify`](#
 
 </div>
 
+## Contents
+
+- [The problem](#the-problem)
+- [The solution](#the-solution)
+- [What each party gets](#what-each-party-gets)
+- [Adopt Decoy](#adopt-decoy)
+- [Try it in two minutes](#try-it-in-two-minutes)
+- [The full lifecycle, one real claim](#the-full-lifecycle-one-real-claim)
+- [Live deployment](#live-deployment)
+- [Live evidence](#live-evidence)
+- [The stack](#the-stack)
+- [How Stellar is used](#how-stellar-is-used)
+- [Repo layout](#repo-layout)
+- [Run locally](#run-locally)
+- [If something is down](#if-something-is-down)
+- [Architecture](#architecture)
+- [Claims and how to check them](#claims-and-how-to-check-them)
+- [What it costs](#what-it-costs)
+- [What is real and what is not](#what-is-real-and-what-is-not)
+- [Security](#security)
+- [Hackathon](#hackathon)
+- [Screenshots](#screenshots)
+- [Disclaimers, license, AI use](#disclaimers)
+
