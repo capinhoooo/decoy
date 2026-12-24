@@ -9,7 +9,7 @@
 Rust workspace on `soroban-sdk` 30.0.0 for Stellar protocol 30. One tripwire contract owns the tag `decoy-pool`; every pool is created on `ContractExecutable::ExternalRef(tripwire, tag)`, so one call can upgrade or freeze all of them.
 
 ![soroban sdk](https://img.shields.io/badge/soroban%20sdk-30.0.0-1E7EA0)
-![tests](https://img.shields.io/badge/tests-46%20passing-4DB6D6)
+![tests](https://img.shields.io/badge/tests-47%20passing-4DB6D6)
 ![clippy](https://img.shields.io/badge/clippy-deny%20warnings-0B2A3D)
 
 [Root README](../README.md) · [Proofs](../proofs/testnet.json)
@@ -112,7 +112,7 @@ Pools ([`PoolError`](pool-core/src/lib.rs#L22)): 2 Slippage, 3 ZeroAmount, 4 Ins
 
 ## Tests
 
-46 integration tests in [`tests/src`](tests/src), all on the real contracts with test tokens and the Registry fixture:
+47 integration tests in [`tests/src`](tests/src), all on the real contracts with test tokens and the Registry fixture:
 
 | File | Covers |
 |---|---|

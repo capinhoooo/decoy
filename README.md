@@ -12,7 +12,7 @@ Decoy is an on-chain bug bounty that is also a circuit breaker. A fleet of pools
 ![protocol](https://img.shields.io/badge/protocol-30%20Bell-0B2A3D)
 ![CAP 85](https://img.shields.io/badge/CAP%2085-shared%20executables-1E7EA0)
 ![soroban sdk](https://img.shields.io/badge/soroban%20sdk-30.0.0-1E7EA0)
-![tests](https://img.shields.io/badge/tests-252%20passing-4DB6D6)
+![tests](https://img.shields.io/badge/tests-267%20passing-4DB6D6)
 ![license](https://img.shields.io/badge/license-Apache%202.0-4DB6D6)
 
 Run it: [one command](#run-locally) · Check it without us: [`bun run verify`](#b-no-backend-at-all) · [Proofs](proofs/testnet.json)
@@ -118,6 +118,20 @@ That is the [vault fixture's](contracts/vault-mock/src/lib.rs#L82) implementatio
 | New deployments | The tripwire creates them on `ExternalRef(tripwire, your_tag)` with `deploy_fleet(count, init_args, salt)`. They are fleet members: checked in every claim, watched by `poke` and `trip_breach`. | Live on testnet, tested |
 | Existing upgradeable contracts | CAP-85 adds `update_current_contract_executable_ref`, and the CAP says contracts "may freely change executable between the direct Wasm hash and executable reference". In `soroban-sdk` 30 that is one call in your upgrade function: `env.deployer().update_current_contract(ContractExecutable::ExternalRef(ContractExecutableRef { owner: tripwire, tag }))`. The contract then runs the tag's code, so it follows every patch and every freeze. | Works today, but the tripwire does not yet treat it as a fleet member: `poke` and `trip_breach` refuse it with `#6 NotInFleet` ([test](contracts/tests/src/fleet.rs#L65)), so a theft from it is not tripped automatically. An `enroll` entry point is planned. |
 
+### Against SDF's DeFi security standards
+
+SDF's [Stellar DeFi Security Standards and Best Practices](https://stellar.org/blog/ecosystem/stellar-defi-security-standards-and-best-practices) (July 2026) lists what protocols holding user funds should run. Decoy is a working piece of that list:
+
+| The standard asks for | Decoy |
+|---|---|
+| A standing bug bounty "scaled so the reward for a critical finding is meaningful relative to what an attacker could extract" | The bounty sits in the tripwire and is paid by the contract, not by a team that can stall. You size it; see [What it does not catch](#what-it-does-not-catch). |
+| Circuit breakers: "build them, test them, and know who can pull the lever" | The claim itself is the lever, and anyone can pull `trip_breach` on a drained pool. Both are tested and were drilled on testnet ([Proofs](web/src/routes/proofs.tsx)). |
+| Monitoring with "the ability to trigger a pause on the strength of an alert" | The keeper checks every pool's value per share every 5 minutes and freezes the fleet itself; monitors map to [MONITORING.md](MONITORING.md). |
+| Timelocks on non-urgent privileged changes | `propose_patch` then `apply_patch` after `patch_delay_secs`, in public. |
+| Emergency powers that are narrow and documented | A freeze only repoints the tag to a frozen build of the same code: deposits and swaps stop, withdrawals stay open, nobody gains custody. |
+| Audit-to-deployment parity: "the code running in production should be the code that was reviewed" | `/v1/verify` checks live that the tripwire, the tag and the frozen build are this repo's reproducible builds and that the tag is the Registry's latest version. |
+| A published disclosure policy | [SECURITY.md](SECURITY.md) |
+
 ### What you trust, and what you do not
 
 - **You hand code control to the tag owner.** The SDK says it plainly: with `ExternalRef`, "the owner now controls and can update the Wasm of the current contract." Decoy limits that power: a patch waits `patch_delay_secs` (capped at 30 days) in public, applies only if the Stellar Registry lists the exact hash for that version, and refuses to re-arm over a breach nobody tripped. Production should put the owner behind a multisig.
@@ -132,6 +146,7 @@ A bug that never lowers `decoy_health` (governance capture, a frozen-funds bug, 
 
 - `enroll(contract)` so existing contracts that switched to the tag become full fleet members.
 - One tripwire per tag with multiple tags per protocol (pools and vaults side by side).
+- Pay bounties to muxed contract addresses (CAP-84, Protocol 30), so a hunter can be paid straight to an exchange deposit address. Today `claim` takes a plain `Address`, which rejects a `W` address.
 
 ## Try it in two minutes
 
@@ -173,6 +188,15 @@ curl -s $API/v1/fleet | jq -c '.pools[] | {index, role, version, paused, executa
 {"index":0,"role":"decoy","version":2,"paused":false,"executable":"externalRef"}
 {"index":1,"role":"production","version":2,"paused":false,"executable":"externalRef"}
 {"index":2,"role":"production","version":2,"paused":false,"executable":"externalRef"}
+```
+
+The live deployment is the code in this repo: the tripwire, the tag and the frozen build match the hashes this repo rebuilds, and the tag is the Registry's latest `decoy-pool`:
+
+```sh
+curl -s $API/v1/verify | jq -c '{verified, checks: [.checks[] | {id, ok}]}'
+```
+```json
+{"verified":true,"checks":[{"id":"tripwire-source","ok":true},{"id":"pools-follow-tag","ok":true},{"id":"tag-published","ok":true},{"id":"tag-source","ok":true},{"id":"frozen-source","ok":true}]}
 ```
 
 The commitment a hunter would publish, computed by the contract's own `commitment_of`:
@@ -410,11 +434,11 @@ cd web && cp .env.example .env && bun install && bun run dev
 ### Checks
 
 ```sh
-bun run test       # contracts (46), backend (188), web (18)
+bun run test       # contracts (47), backend (188), web (18)
 bun run verify     # every on-chain claim, public RPC only
 ```
 
-252 pass, 0 fail on 2026-12-24.
+267 pass, 0 fail on 2026-12-24.
 
 ### Redeploying (optional)
 
@@ -465,9 +489,10 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | 2 | All pools share one executable | `curl -s $API/v1/fleet \| jq -c '.pools[].executable.type'` | `"externalRef"` three times |
 | 3 | The fleet is armed and identical | `curl -s $API/v1/status \| jq -c '{state: .status.state, identical}'` | `{"state":"armed","identical":true}` |
 | 4 | The claim paid and froze in one transaction | open tx [`777d6d74…`](https://stellar.expert/explorer/testnet/tx/777d6d742d8c4b1b4b5d2d30d832429be56a3a001c0bb7b0cf06b5eb75075662) | one `invoke_host_function`, successful |
-| 5 | Tests pass | `bun run test` | 46 contract, 188 backend, 18 web |
+| 5 | Tests pass | `bun run test` | 47 contract, 202 backend, 18 web |
 | 6 | The CLI plugin reads the fleet | `stellar decoy status` | `status "Armed"`, `fleet 3 pools on tag "decoy-pool"` |
 | 7 | The reference exploit builds | `stellar decoy scaffold my-exploit && cd my-exploit && stellar contract build` | 3,169 byte Wasm |
+| 8 | The live code is this repo's build and the Registry's latest | `curl -s $API/v1/verify \| jq .verified` | `true` |
 
 ## What it costs
 
@@ -521,7 +546,7 @@ The threat model follows the SDF STRIDE template. Highlights:
 
 ### Reviews
 
-An AI security review found 2 High, 2 Medium, 1 Low and several informational findings; the Highs and the Low are fixed and the Mediums fixed or mitigated, each with a regression test. Web dependencies are audited; shipped dependencies have no critical advisories as of 2026-12-24. There is no third-party audit.
+An AI security review found 2 High, 2 Medium, 1 Low and several informational findings; the Highs and the Low are fixed and the Mediums fixed or mitigated, each with a regression test. `bun audit --prod` in `web/` reports no critical advisories in shipped dependencies as of 2026-12-24. There is no third-party audit.
 
 ## Hackathon
 
@@ -552,7 +577,7 @@ An AI security review found 2 High, 2 Medium, 1 Low and several informational fi
 | Working product (30) | One command runs the API and web against a live testnet deployment; `bun run verify` checks every on-chain claim with no key; 252 tests pass. |
 | Innovation (25) | The CAP-85 tag is used as a kill switch: the transaction that proves an exploit also pays for it and stops every copy of the code. Commit and reveal stops copied claims. Fleet upgrades alone are not new in this hackathon; Decoy builds on them. |
 | Market fit (25) | For Soroban protocols that run many copies of one contract (pools, vaults, smart accounts) and for whitehats who want payment without negotiation. Hunters get a CLI plugin and a browser flow. |
-| Code quality (20) | 46 contract tests, 188 backend tests, 18 web tests, clippy, a dependency audit and a STRIDE threat model. |
+| Code quality (20) | 47 contract tests, 202 backend tests, 18 web tests, clippy with warnings denied, and a STRIDE threat model (see [Security](#security)). |
 
 ### 2026 features used
 
