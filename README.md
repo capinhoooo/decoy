@@ -564,3 +564,27 @@ An AI security review found 2 High, 2 Medium, 1 Low and several informational fi
 | Albedo, xBull, MetaMask and more | Stellar Wallets Kit in the web |
 | Protocol 30 | soroban-sdk 30.0.0, CLI 30.1.0 |
 
+## Screenshots
+
+Captured 2026-12-24 from the local build at 1440 px with reduced motion, so each card shows its resting frame.
+
+Home: the hero and the claim flow cards:
+
+![Home](docs/screenshots/home.png)
+
+![Claim flow cards](docs/screenshots/home-cards.png)
+
+The fleet, live: tripwire state, pools, the shared executable per pool, keeper actions:
+
+![Fleet](docs/screenshots/fleet.png)
+
+Hunt: three steps, plugin commands, error codes and the browser hunt flow:
+
+![Hunt](docs/screenshots/hunt.png)
+
+Timeline and proofs: the claim transaction step by step, and every transaction on record:
+
+![Timeline](docs/screenshots/timeline.png)
+
+![Proofs](docs/screenshots/proofs.png)
+
