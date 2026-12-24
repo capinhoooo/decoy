@@ -315,3 +315,18 @@ sequenceDiagram
 | The keeper freezes a thief's drain | drill fleet frozen 4 ledgers after the drain (keeper interval 15 s); standalone keeper drill froze in 2 |
 | The web flow works with a real wallet | 2026-12-24 with Albedo: `bump` tx `2a4c214b…` and `commit` tx `9658070b…` confirmed; a claim simulation refused with `#4 NotBreached` and nothing was sent |
 
+## The stack
+
+| Layer | What | Version |
+|---|---|---|
+| Contracts | Rust, `soroban-sdk` | 30.0.0, protocol 30 |
+| CLI | Stellar CLI | 30.1.0 |
+| Runtime | Bun | 1.4.4 |
+| API | Fastify, `@fastify/helmet`, `@fastify/cors`, `@fastify/rate-limit` | 5.12.10, 13.2.1, 11.4.3, 11.3.1 |
+| Database | PostgreSQL, Prisma with `@prisma/adapter-pg` | 16, 7.10.1 |
+| Stellar JS | `@stellar/stellar-sdk` | 17.5.0 |
+| Web | TanStack Start, Router, Query | 1.168.61, 1.170.42, 5.108 |
+| UI | React, Tailwind CSS, GSAP, Lenis, Vite | 19, 4, 3, 1, 7.3.8 |
+| Wallets | Stellar Wallets Kit (Albedo, xBull, MetaMask, GhostSig and more) | 3.0.0-beta.1 |
+| Art | Airbrush objects generated with Higgsfield (images only) | |
+
