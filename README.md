@@ -384,3 +384,39 @@ sequenceDiagram
 | [`docs/screenshots/`](docs/screenshots) | README screenshots of the current build |
 | [`docker-compose.yml`](docker-compose.yml) | Postgres, API and web, one command |
 
+## Run locally
+
+### One command
+
+```sh
+docker compose up
+```
+
+Postgres, the API on `http://localhost:3700` and the web app on `http://localhost:3200` come up against the deployment in [`proofs/testnet.json`](proofs/testnet.json). No key is needed. The keeper uses an ephemeral friendbot-funded key unless `KEEPER_SECRET` is set. After changing code, rebuild with `docker compose build`.
+
+### Manual
+
+Requirements: Bun 1.4.4, Docker, Rust with the `wasm32v1-none` target and Stellar CLI 30 (contracts only).
+
+```sh
+# API
+docker compose up -d db
+cd backend && cp .env.example .env && bun install && bun run db:generate && bun run db:migrate && bun run dev
+
+# Web, in another shell
+cd web && cp .env.example .env && bun install && bun run dev
+```
+
+### Checks
+
+```sh
+bun run test       # contracts (46), backend (188), web (18)
+bun run verify     # every on-chain claim, public RPC only
+```
+
+252 pass, 0 fail on 2026-12-24.
+
+### Redeploying (optional)
+
+`bun run demo` builds the contracts, deploys a fresh fleet, runs the whole claim and patch story and rewrites `proofs/testnet.json`. On testnet in December 2026 a first Wasm upload cost thousands of XLM in rent, so this needs several friendbot-funded accounts; judges do not need it, since `verify` checks the existing deployment.
+
