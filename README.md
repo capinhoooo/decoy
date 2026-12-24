@@ -304,3 +304,14 @@ sequenceDiagram
 | Wasm hashes | `tripwire` `d7eff680…254a`, `pool_v1` `be5112c0…0b5e`, `pool_v2` `3cc5c13f…eb5d`, `pool_frozen` `bd96a383…0373` |
 | Web and API | Not hosted. `docker compose up` runs both locally against this deployment. |
 
+## Live evidence
+
+| Claim | Evidence |
+|---|---|
+| The fleet shares one executable | `verify`: 3 of 3 pools resolve `ExternalRef(CB4NGLTP, decoy-pool)` to `3cc5c13f191b`, 2026-12-24 |
+| A claim pays and freezes in one transaction | tx `777d6d74…`: status `Frozen(Claimed(GBJK3U…IBNP), 6389398)`, versions `[99, 99, 99]`, decoy reserves 0 / 0, production unchanged |
+| Every refusal the contracts promise was observed | `verify`: `#5`, `#13`, `#18`, `#1000`, `#8`, each as a simulation error from testnet |
+| The patch the fleet runs is the one the Registry lists | `verify`: `decoy-pool@0.2.1` = `3cc5c13f191b` = the hash `apply_patch` installed |
+| The keeper freezes a thief's drain | drill fleet frozen 4 ledgers after the drain (keeper interval 15 s); standalone keeper drill froze in 2 |
+| The web flow works with a real wallet | 2026-12-24 with Albedo: `bump` tx `2a4c214b…` and `commit` tx `9658070b…` confirmed; a claim simulation refused with `#4 NotBreached` and nothing was sent |
+
