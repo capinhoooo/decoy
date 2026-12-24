@@ -469,3 +469,16 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | 6 | The CLI plugin reads the fleet | `stellar decoy status` | `status "Armed"`, `fleet 3 pools on tag "decoy-pool"` |
 | 7 | The reference exploit builds | `stellar decoy scaffold my-exploit && cd my-exploit && stellar contract build` | 3,169 byte Wasm |
 
+## What it costs
+
+| Item | Cost | Basis |
+|---|---|---|
+| `claim` (run exploit, pay, freeze the fleet) | 66,698 stroops (0.0067 XLM) | Horizon `fee_charged`, tx `777d6d74…` |
+| `commit` | 18,480 stroops | tx `748862db…` |
+| `apply_patch` | 11,489 stroops | tx `19115617…` |
+| `trip_breach` | 41,863 stroops | tx `2c3b4ac5…` |
+| `bump` | 3,252 stroops | tx `6bf051b9…` |
+| `deploy_fleet` (three pools) | 667,622 stroops | tx `f3bbef13…` |
+| First upload of an 8.5 KB Wasm | about 3,171 XLM | measured 2026-12-22, testnet rent spike with live state at 7.22 GB against a 7 GB target |
+| Running the backend | One small container plus Postgres | keeper every 5 min, indexer every 10 s, keepalive every 6 h |
+
