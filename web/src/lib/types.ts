@@ -131,7 +131,12 @@ export interface Proofs {
   patchDelaySecs: number
   admin: string
   /** Set by `bun run govern`: the tripwire's owner is this smart account. */
-  governance?: { account: string; threshold: number; signers: Array<string> }
+  governance?: {
+    account: string
+    threshold: number
+    signers: Array<string>
+    rule?: string
+  }
   transactions: Array<TxProof>
   demo: {
     ranAt: string

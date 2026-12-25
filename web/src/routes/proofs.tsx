@@ -110,7 +110,7 @@ function ProofsPage() {
             ))}
             {p.governance && (
               <Kv
-                label={`Owner, ${p.governance.threshold} of ${p.governance.signers.length} smart account`}
+                label={`Owner: ${p.governance.rule ?? `${p.governance.threshold} of ${p.governance.signers.length}`}`}
               >
                 <AddressLink value={p.governance.account} />
               </Kv>
