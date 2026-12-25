@@ -42,6 +42,8 @@ Run from the repo root.
 | `bun run patch` | Publishes `pool-v2` in the Registry, waits out the timelock, applies, rotates a fresh decoy, refunds the bounty, re-arms | [`src/patch.ts`](src/patch.ts) |
 | `bun run govern` | Hands the tripwire to a 2-of-3 OpenZeppelin smart account (stellar-accounts v0.8.0, already on testnet), then proves one governor is refused and two can propose and cancel a patch. Later owner calls in `patch` sign through it | [`src/govern.ts`](src/govern.ts), [`src/lib/owner.ts`](src/lib/owner.ts) |
 | `bun run govern:pq` | Hands ownership from that 2-of-3 account to a hybrid one: ML-DSA-65 (weight 2, Manatee Wallet's reviewed verifier) plus three Ed25519 (weight 1), threshold 4. Proves three Ed25519 keys alone, ML-DSA with one Ed25519, and a forged ML-DSA signature are refused | [`src/govern-pq.ts`](src/govern-pq.ts) |
+| `bun run rehearsal` | A throwaway fleet on the vulnerable `pool-v1` build plus a funded reference exploit, for showing a successful claim live. Writes only `proofs/rehearsal.json` and refuses any other path; the main fleet and `proofs/testnet.json` are never touched. Point a build at it with `TRIPWIRE_ID` (API) and `VITE_TRIPWIRE_ID` (web), which shows a "Rehearsal fleet" marker | [`src/rehearsal.ts`](src/rehearsal.ts) |
+| `bun run scene thief`, `bun run scene lp-exit`, `bun run scene fund <C..>` | Scenes on the rehearsal fleet: a thief drains a production pool without claiming (anyone can then `trip_breach` it from /fleet); on a frozen pool the LP withdraws while swap and deposit are refused with #1000; `fund` gives an exploit deployed by `stellar decoy hunt --no-claim` the tokens it deposits. Rehearsal only | [`src/rehearsal-act.ts`](src/rehearsal-act.ts) |
 
 ## verify
 
