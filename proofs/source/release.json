@@ -1,0 +1,12 @@
+{
+  "image": "docker.io/stellar/stellar-cli@sha256:33c46c03846bbf339ad3e9536e99001cbff208b0bf4254a1044c6093ace42a13",
+  "archive": "decoy-contracts-1fded831f048.tar.gz",
+  "sha256": "1fded831f0482af85efce26fa1e6f957c3312e1562b86884c59097332fe4b3b9",
+  "uri": "https://raw.githubusercontent.com/capinhoooo/decoy/main/proofs/source/decoy-contracts-1fded831f048.tar.gz",
+  "wasm": {
+    "tripwire": "967c01146fe65614d1ec8f5201907669a62b8e4925d6e99cbd5e6f37d362dc59",
+    "pool_v1": "5d7e6e3c0929b473f9b92f26941f0634fe389b5227d1b0d08ecabd6d12cef6e5",
+    "pool_v2": "c93d304b7a363a51c70230b08ace25dc8ec22b24d6e597521630d31bc8765d80",
+    "pool_frozen": "e9645af7e66470819b321a1af67fa9b537f0867a62f493c060930716cd51d886"
+  }
+}
