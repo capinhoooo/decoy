@@ -11,6 +11,8 @@ export default [
       '.reanimate/**',
       '.shots/**',
       '.output/**',
+      '.netlify/**',
+      'dist/**',
     ],
   },
   ...tanstackConfig,

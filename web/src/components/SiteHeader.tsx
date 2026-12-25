@@ -4,6 +4,7 @@ import { Github, Menu, X } from 'lucide-react'
 import DecoyMark from '@/components/DecoyMark'
 import { LinkButton } from '@/components/ui/Button'
 import { config } from '@/config'
+import { isRehearsal } from '@/lib/rpc'
 import { cnm } from '@/utils/style'
 
 export function Wordmark({ className }: { className?: string }) {
@@ -94,6 +95,11 @@ export default function SiteHeader() {
         >
           <Wordmark />
         </Link>
+        {isRehearsal && (
+          <span className="pointer-events-auto absolute top-full left-0 mt-2 rounded-full bg-abyss px-3 py-1 text-xs font-medium text-mist">
+            Rehearsal fleet, not the one in the proofs
+          </span>
+        )}
 
         <nav
           aria-label="Primary"

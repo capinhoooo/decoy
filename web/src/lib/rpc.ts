@@ -36,7 +36,10 @@ const g = globalThis as { Buffer?: typeof Buffer }
 g.Buffer ??= Buffer
 
 export const server = new rpc.Server(env.VITE_RPC_URL)
-export const tripwireId = staticProofs.contracts.tripwire
+export const tripwireId =
+  env.VITE_TRIPWIRE_ID ?? staticProofs.contracts.tripwire
+/** True on a build pointed at a fleet other than the one proofs/testnet.json records. */
+export const isRehearsal = tripwireId !== staticProofs.contracts.tripwire
 export const hex = (b: Uint8Array) =>
   Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
 

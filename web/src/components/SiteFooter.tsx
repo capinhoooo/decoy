@@ -4,7 +4,7 @@ import { LinkButton } from '@/components/ui/Button'
 import { Wordmark } from '@/components/SiteHeader'
 import { config } from '@/config'
 import { addressUrl } from '@/lib/explorer'
-import { staticProofs } from '@/lib/proofs'
+import { tripwireId } from '@/lib/rpc'
 
 interface Col {
   title: string
@@ -32,7 +32,7 @@ export default function SiteFooter() {
         { label: 'Stellar testnet' },
         {
           label: 'Tripwire on stellar.expert',
-          href: addressUrl(staticProofs.contracts.tripwire) ?? undefined,
+          href: addressUrl(tripwireId) ?? undefined,
         },
         { label: 'Not audited' },
       ],

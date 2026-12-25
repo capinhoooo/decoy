@@ -10,6 +10,11 @@ export const env = createEnv({
       .string()
       .url()
       .default('https://soroban-testnet.stellar.org'),
+    // Points a build at another tripwire, such as a rehearsal fleet; unset means proofs/testnet.json.
+    VITE_TRIPWIRE_ID: z
+      .string()
+      .regex(/^C[A-Z2-7]{55}$/)
+      .optional(),
   },
   runtimeEnv: import.meta.env,
   emptyStringAsUndefined: true,

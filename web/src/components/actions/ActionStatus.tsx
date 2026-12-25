@@ -36,8 +36,14 @@ export default function ActionStatus({
       {state.phase === 'simulated' && (
         <div className="flex flex-col gap-3">
           <p>
-            Simulation passed. {simulatedNote} Result:{' '}
-            <span className="font-mono">{state.preview}</span>
+            Simulation passed. {simulatedNote}
+            {/* A void call (claim, bump) previews as "null": nothing to show. */}
+            {state.preview && state.preview !== 'null' && (
+              <>
+                {' '}
+                Result: <span className="font-mono">{state.preview}</span>
+              </>
+            )}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={onConfirm}>
