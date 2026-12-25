@@ -48,7 +48,7 @@ export default function ProofStrip() {
             className="text-(--page-fg) decoration-(--page-fg)/40 hover:decoration-(--page-fg)"
           />
         </Tile>
-        <Tile label="Tests">49 contract, 217 backend, 18 web</Tile>
+        <Tile label="Tests">49 contract, 227 backend, 18 web</Tile>
         <Tile label="Keeper drill, ledgers to freeze">
           {proofs.breachDrill.ledgersToFreeze}
         </Tile>
