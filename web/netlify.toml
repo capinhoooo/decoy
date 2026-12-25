@@ -1,0 +1,9 @@
+# Netlify: Nitro's netlify preset writes static files to dist and the SSR server to .netlify/functions-internal.
+[build]
+  command = "bun scripts/slim-proofs.ts && bun run build"
+  publish = "dist"
+
+[build.environment]
+  NITRO_PRESET = "netlify"
+  VITE_API_URL = "https://decoy-stellar-api.netlify.app"
+  VITE_RPC_URL = "https://soroban-testnet.stellar.org"
