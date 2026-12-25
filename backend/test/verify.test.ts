@@ -203,7 +203,7 @@ describe('owner-multisig check', () => {
   test('passes when the owner is the recorded 2-of-3 account', () => {
     const v = verifyChecks(governed());
     expect(v.verified).toBe(true);
-    expect(v.checks.find((c) => c.id === 'owner-multisig')?.label).toContain('2-of-3');
+    expect(v.checks.find((c) => c.id === 'owner-multisig')?.label).toContain('2 of 3 signers');
   });
   test('fails when a single key owns the tripwire again', () => {
     expect(failed(governed({ owner: 'GAAAA', ownerExe: null }))).toEqual(['owner-multisig']);
@@ -214,6 +214,14 @@ describe('owner-multisig check', () => {
     ]);
     expect(failed(governed({ ownerThreshold: 1 }))).toEqual(['owner-multisig']);
     expect(failed(governed({ ownerThreshold: null }))).toEqual(['owner-multisig']);
+  });
+  test('names a weighted quorum by its recorded rule', () => {
+    const rule = 'ML-DSA-65 plus 2 of 3 Ed25519';
+    const v = verifyChecks(
+      governed({ governance: { ...GOV, threshold: 4, rule }, ownerThreshold: 4 }),
+    );
+    expect(v.verified).toBe(true);
+    expect(v.checks.find((c) => c.id === 'owner-multisig')?.label).toContain(rule);
   });
   test('sourceGovernance validates the record', () => {
     expect(sourceGovernance({ governance: GOV })).toEqual(GOV);

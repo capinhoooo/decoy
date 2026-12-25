@@ -39,6 +39,8 @@ const governanceSchema = z.object({
   thresholdPolicy: z.string().regex(/^C[A-Z2-7]{55}$/),
   threshold: z.number().int().min(1),
   signers: z.array(z.string()).min(1),
+  /** Human description of the quorum, e.g. "ML-DSA-65 plus 2 of 3 Ed25519". */
+  rule: z.string().min(1).optional(),
 });
 export type Governance = z.infer<typeof governanceSchema>;
 
@@ -187,10 +189,10 @@ export function verifyChecks(i: VerifyInput): VerifyView {
     const code = wasmHash(i.ownerExe);
     checks.push({
       id: 'owner-multisig',
-      label: `The owner is a ${g.threshold}-of-${g.signers.length} OpenZeppelin smart account, not one key`,
+      label: `The owner is an OpenZeppelin smart account needing ${g.rule ?? `${g.threshold} of ${g.signers.length} signers`}, not one key`,
       ok: i.owner === g.account && code === g.accountWasm && i.ownerThreshold === g.threshold,
-      expected: `${g.account}, ${g.threshold} of ${g.signers.length}`,
-      actual: `${show(i.owner)}, ${i.ownerThreshold ?? 'unread'} of ${g.signers.length}`,
+      expected: `${g.account}, threshold ${g.threshold}`,
+      actual: `${show(i.owner)}, threshold ${i.ownerThreshold ?? 'unread'}`,
     });
   }
   return {
