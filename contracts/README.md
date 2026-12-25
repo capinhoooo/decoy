@@ -9,7 +9,7 @@
 Rust workspace on `soroban-sdk` 30.0.0 for Stellar protocol 30. One tripwire contract owns the tag `decoy-pool`; every pool is created on `ContractExecutable::ExternalRef(tripwire, tag)`, so one call can upgrade or freeze all of them.
 
 ![soroban sdk](https://img.shields.io/badge/soroban%20sdk-30.0.0-1E7EA0)
-![tests](https://img.shields.io/badge/tests-47%20passing-4DB6D6)
+![tests](https://img.shields.io/badge/tests-49%20passing-4DB6D6)
 ![clippy](https://img.shields.io/badge/clippy-deny%20warnings-0B2A3D)
 
 [Root README](../README.md) · [Proofs](../proofs/testnet.json)
@@ -35,7 +35,7 @@ Rust workspace on `soroban-sdk` 30.0.0 for Stellar protocol 30. One tripwire con
 | [`tripwire`](tripwire/src/lib.rs) | Owns the tag, holds the bounty, runs `claim`, `trip_breach`, patches and keepalive | Yes |
 | [`pool-core`](pool-core/src/lib.rs) | Shared AMM logic: deposit, swap, withdraw, value per share | Library |
 | [`pool-v1`](pool-v1/src/lib.rs) | The first live build, with a planted bug: `withdraw` burns shares before dividing | Yes, then patched |
-| [`pool-v2`](pool-v2/src/lib.rs) | The patched build, published to the Stellar Registry as `decoy-pool@0.2.1` | Yes, live |
+| [`pool-v2`](pool-v2/src/lib.rs) | The patched build, published to the Stellar Registry as `decoy-pool@0.2.2` | Yes, live |
 | [`pool-frozen`](pool-frozen/src/lib.rs) | Swap and deposit refuse with `#1000 EnforcedPause`; withdraw works | Yes, as the freeze target |
 | [`exploit-demo`](exploit-demo/src/lib.rs) | The reference exploit: `run(target)` drains the decoy through the planted bug | Yes, by the demo |
 | [`exploit-greedy`](exploit-greedy/src/lib.rs) | Drains the decoy and a production pool; `claim` must refuse it | Yes, by the demo |
@@ -48,20 +48,21 @@ Rust workspace on `soroban-sdk` 30.0.0 for Stellar protocol 30. One tripwire con
 
 | Function | Who | What |
 |---|---|---|
-| [`__constructor`](tripwire/src/lib.rs#L324) | deployer | Sets owner, tag, frozen hash, bounty token and amount, Registry, patch delay (capped at 30 days) |
-| [`deploy_fleet`](tripwire/src/lib.rs#L377) | owner | Points the tag at the live hash and creates pools on `ExternalRef` |
-| [`rotate_decoy`](tripwire/src/lib.rs#L418) | owner | Replaces pool 0 with a fresh decoy on the same tag |
-| [`poke`](tripwire/src/lib.rs#L446) | anyone | Raises a pool's checkpoint when its value per share rose; never lowers it |
-| [`commit`](tripwire/src/lib.rs#L461) | hunter | Stores `sha256(hunter, exploit, salt)` and the first hunter for the exploit's Wasm hash |
-| [`claim`](tripwire/src/lib.rs#L485) | hunter | Runs the exploit on the decoy, checks the result, freezes the fleet, pays the bounty |
-| [`trip_breach`](tripwire/src/lib.rs#L562) | anyone | Freezes the fleet if a pool sits below its checkpoint |
-| [`propose_patch`](tripwire/src/lib.rs#L574) | owner | Queues a hash and version behind the timelock |
-| [`apply_patch`](tripwire/src/lib.rs#L614) | anyone, once due | Installs the hash only if the Registry lists it for that version, then re-checkpoints and re-arms |
-| [`transfer_ownership`](tripwire/src/lib.rs#L653), [`accept_ownership`](tripwire/src/lib.rs#L684) | owner, new owner | Two-step ownership with OpenZeppelin names and events |
-| [`bump`](tripwire/src/lib.rs#L702) | anyone | Extends the instance, tag, live and frozen code, checkpoints and every pool |
-| [`commitment_of`](tripwire/src/lib.rs#L723), [`committed_at`](tripwire/src/lib.rs#L733), [`status`](tripwire/src/lib.rs#L784), [`versions`](tripwire/src/lib.rs#L757), [`fleet`](tripwire/src/lib.rs#L780), [`config`](tripwire/src/lib.rs#L792) | anyone | Reads |
+| [`__constructor`](tripwire/src/lib.rs#L405) | deployer | Sets owner, tag, frozen hash, bounty token and amount, Registry, patch delay (capped at 30 days) |
+| [`deploy_fleet`](tripwire/src/lib.rs#L458) | owner | Points the tag at the live hash and creates pools on `ExternalRef` |
+| [`rotate_decoy`](tripwire/src/lib.rs#L499) | owner | Replaces pool 0 with a fresh decoy on the same tag |
+| [`poke`](tripwire/src/lib.rs#L527) | anyone | Raises a pool's checkpoint when its value per share rose; never lowers it |
+| [`commit`](tripwire/src/lib.rs#L542) | hunter | Stores `sha256(hunter, exploit, salt)` and the first hunter for the exploit's Wasm hash |
+| [`claim`](tripwire/src/lib.rs#L566) | hunter | Runs the exploit on the decoy, checks the result, freezes the fleet, pays the bounty |
+| [`claim_to`](tripwire/src/lib.rs#L574) | hunter | `claim`, paying the bounty to any G, M, C or W address (CAP-84), such as an exchange deposit. The hunter's signature covers `to` |
+| [`trip_breach`](tripwire/src/lib.rs#L586) | anyone | Freezes the fleet if a pool sits below its checkpoint |
+| [`propose_patch`](tripwire/src/lib.rs#L598) | owner | Queues a hash and version behind the timelock |
+| [`apply_patch`](tripwire/src/lib.rs#L638) | anyone, once due | Installs the hash only if the Registry lists it for that version, then re-checkpoints and re-arms |
+| [`transfer_ownership`](tripwire/src/lib.rs#L677), [`accept_ownership`](tripwire/src/lib.rs#L708) | owner, new owner | Two-step ownership with OpenZeppelin names and events |
+| [`bump`](tripwire/src/lib.rs#L726) | anyone | Extends the instance, tag, live and frozen code, checkpoints and every pool |
+| [`commitment_of`](tripwire/src/lib.rs#L747), [`committed_at`](tripwire/src/lib.rs#L757), [`status`](tripwire/src/lib.rs#L808), [`versions`](tripwire/src/lib.rs#L781), [`fleet`](tripwire/src/lib.rs#L804), [`config`](tripwire/src/lib.rs#L206) | anyone | Reads |
 
-`claim` in order ([source](tripwire/src/lib.rs#L485)):
+`claim` in order ([source](tripwire/src/lib.rs#L566)):
 
 1. Hunter signature, fleet armed, commit present and at least one ledger old.
 2. The exploit is a Wasm contract and this hunter committed its hash first.
@@ -112,17 +113,18 @@ Pools ([`PoolError`](pool-core/src/lib.rs#L22)): 2 Slippage, 3 ZeroAmount, 4 Ins
 
 ## Tests
 
-47 integration tests in [`tests/src`](tests/src), all on the real contracts with test tokens and the Registry fixture:
+49 integration tests in [`tests/src`](tests/src), all on the real contracts with test tokens and the Registry fixture:
 
 | File | Covers |
 |---|---|
-| [`claim.rs`](tests/src/claim.rs) | The claim path and every refusal: no commit, same ledger, copied exploit, recommit, missing signature, greedy exploit, no breach, unfunded, front-runners |
+| [`claim.rs`](tests/src/claim.rs) | The claim path and every refusal: no commit, same ledger, copied exploit, recommit, missing signature, greedy exploit, no breach, unfunded, front-runners, and `claim_to` paying a `W` address or refusing a destination the hunter did not sign |
 | [`fleet.rs`](tests/src/fleet.rs) | One tag for the whole fleet, frozen build keeps withdraw open, foreign contracts on the tag, poke, trip_breach, config limits |
 | [`patch.rs`](tests/src/patch.rs) | Timelock, Registry gate, wrong version, cancel, permissionless apply, rotation, patch that would hide a breach |
 | [`ttl.rs`](tests/src/ttl.rs) | `bump` without auth, a week of rent at most on hot paths, freeze after weeks of quiet |
 | [`admin.rs`](tests/src/admin.rs) | Two-step ownership, expiry, cancel |
 | [`generic.rs`](tests/src/generic.rs) | A vault fleet claims and freezes with the same tripwire |
 | [`invariant.rs`](tests/src/invariant.rs) | Value per share invariants |
+| [`fleet_props.rs`](tests/src/fleet_props.rs) | Random sequences of trades, pokes, breach trips, empty and real claims: the bounty is paid once and exactly, a freeze sticks and covers every pool, honest trading never trips |
 
 ## Build and test
 
@@ -139,10 +141,12 @@ cargo clippy
 
 | Build | Hash |
 |---|---|
-| tripwire | `d7eff680bcb42dced334fc789135c8c05bfed423ce10702e7ad5fd4eac7a254a` |
-| pool_v1 | `be5112c0bbfb0c26b3478ae52be23f9274a2675a5571e274a7f45830ca6d0b5e` |
-| pool_v2 | `3cc5c13f191b9b3ba19559282b9bf9dff2a701b068582a4648c781fb2ae2eb5d` |
-| pool_frozen | `bd96a383ed4922614d8bc1c16d0c548d9c9431dccb566870636d0ee77f9f0373` |
+| tripwire | `967c01146fe65614d1ec8f5201907669a62b8e4925d6e99cbd5e6f37d362dc59` |
+| pool_v1 | `5d7e6e3c0929b473f9b92f26941f0634fe389b5227d1b0d08ecabd6d12cef6e5` |
+| pool_v2 | `c93d304b7a363a51c70230b08ace25dc8ec22b24d6e597521630d31bc8765d80` |
+| pool_frozen | `e9645af7e66470819b321a1af67fa9b537f0867a62f493c060930716cd51d886` |
+
+**Reproduce them (SEP-58).** Each deployed Wasm is built inside the official, digest-pinned `docker.io/stellar/stellar-cli` 30.1.0 image (rustc 1.100.1) from a source archive of this folder, and records how in its `contractmetav0`: `bldimg`, `bldopt=--locked`, `bldopt=--package=<crate>` and `source_sha256` (see [SEP-58](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0058.md)). The archive is [`proofs/source/`](../proofs/source), and GNU tar in the same image packs it byte for byte from `contracts/`. `bun run reproduce` rebuilds all four in that image and compares; `stellar contract verify --id <contract> --network testnet` with the [SDF verify plugin](https://github.com/stellar-experimental/stellar-contract-verify-plugin) does the same from the chain alone. Any host with Docker works.
 
 Addresses are in the [root README](../README.md#live-deployment) and [`proofs/testnet.json`](../proofs/testnet.json).
 

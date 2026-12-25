@@ -20,6 +20,8 @@ Bun scripts on `@stellar/stellar-sdk` 17.5.0 and the Stellar CLI 30. Every trans
 
 - [Commands](#commands)
 - [verify](#verify)
+- [build:release](#buildrelease)
+- [reproduce](#reproduce)
 - [The stellar decoy plugin](#the-stellar-decoy-plugin)
 - [Standalone keeper](#standalone-keeper)
 - [Redeploying](#redeploying)
@@ -31,15 +33,26 @@ Run from the repo root.
 | Command | What | Source |
 |---|---|---|
 | `bun run verify` | Checks every on-chain claim with public RPC, then Horizon, then the stored XDR. No key | [`src/verify.ts`](src/verify.ts) |
+| `bun run build:release` | SEP-58 release build of the four deployed contracts in the pinned stellar-cli image; `deploy` refuses anything else | [`src/release.ts`](src/release.ts) |
+| `bun run reproduce` | Rebuilds the deployed contracts from the SEP-58 source archive in the same image and compares each hash with `proofs/testnet.json`. No key; needs Docker | [`src/reproduce.ts`](src/reproduce.ts) |
 | `bun run keeper` | Watches the fleet and calls `trip_breach` or `poke`; permissionless | [`src/keeper.ts`](src/keeper.ts) |
 | `bun run keepalive` | One `bump` of the tag, code and every pool | [`src/keepalive.ts`](src/keepalive.ts) |
 | `bun run deploy` | Uploads the Wasm, deploys the tripwire and the fleet, funds the bounty, seeds and pokes the pools | [`src/deploy.ts`](src/deploy.ts) |
 | `bun run demo` | Builds, deploys, then plays the story: greedy exploit refused, front-runner refused, claim pays and freezes, LP withdraws, early and unpublished patches refused, then patch | [`src/demo.ts`](src/demo.ts), [`src/patch.ts`](src/patch.ts) |
 | `bun run patch` | Publishes `pool-v2` in the Registry, waits out the timelock, applies, rotates a fresh decoy, refunds the bounty, re-arms | [`src/patch.ts`](src/patch.ts) |
+| `bun run govern` | Hands the tripwire to a 2-of-3 OpenZeppelin smart account (stellar-accounts v0.8.0, already on testnet), then proves one governor is refused and two can propose and cancel a patch. Later owner calls in `patch` sign through it | [`src/govern.ts`](src/govern.ts), [`src/lib/owner.ts`](src/lib/owner.ts) |
 
 ## verify
 
-Public testnet RPC keeps about 7 days of transactions, so `verify` reads each transaction from RPC, then from Horizon (full history), and checks it against the envelope stored in `proofs/testnet.json`. It then reads live state: every pool's instance entry and its `ExternalRef(tripwire, tag)`, the tag hash history, the Registry entry, the frozen build's behaviour and TTLs. Output on 2026-12-24 ended with `ALL CHECKS PASSED`; a trimmed run is in the [root README](../README.md#b-no-backend-at-all).
+Public testnet RPC keeps about 7 days of transactions, so `verify` reads each transaction from RPC, then from Horizon (full history), and checks it against the envelope stored in `proofs/testnet.json`. It then reads live state: every pool's instance entry and its `ExternalRef(tripwire, tag)`, the tag hash history, the Registry entry, the frozen build's behaviour and TTLs, the muxed payout of the claim and the SEP-58 fields of the deployed Wasm. Output on 2026-12-25 ended with `ALL CHECKS PASSED`; a trimmed run is in the [root README](../README.md#b-no-backend-at-all).
+
+## build:release
+
+Packs `contracts/` (the files git tracks) into `proofs/source/decoy-contracts-<sha>.tar.gz` with GNU tar inside the pinned image (sorted names, zero times and owners, fixed modes, `gzip -n`), so the same tree always gives the same bytes. It then builds `tripwire`, `pool-v1`, `pool-v2` and `pool-frozen` from that archive in `docker.io/stellar/stellar-cli@sha256:33c46c03…` (30.1.0, linux/arm64, rustc 1.100.1), one `stellar contract build --locked --package <crate>` each, with the SEP-58 fields passed as `--meta`. It writes the Wasm over the local builds and records image, archive, sha256 and hashes in `proofs/source/release.json`. `deploy` checks every uploaded hash against that file.
+
+## reproduce
+
+Checks the archive's sha256, says whether `contracts/` still packs to it, rebuilds the four contracts from the archive in the recorded image and compares each hash with `wasm` in `proofs/testnet.json`. It prints `ok` or `DIFF` per line and exits non-zero on any difference. For an independent check that reads only the chain, install the [SDF verify plugin](https://github.com/stellar-experimental/stellar-contract-verify-plugin) and run `stellar contract verify --id <contract> --network testnet --source-uri proofs/source/<archive>`.
 
 ## The stellar decoy plugin
 

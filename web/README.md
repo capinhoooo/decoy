@@ -37,7 +37,7 @@ TanStack Start with React 19, Tailwind 4, GSAP and Lenis. It reads the backend A
 | `/hunt` | Three steps, plugin commands, the hunter interface, every claim error with its fix, the browser hunt and the commitment calculator | [`routes/hunt.tsx`](src/routes/hunt.tsx) |
 | `/timeline` | The claim transaction told in three steps, live monitors, recent on-chain activity and the full lifecycle | [`routes/timeline.tsx`](src/routes/timeline.tsx) |
 | `/lp` | What liquidity providers keep when the fleet freezes, and the testnet proof | [`routes/lp.tsx`](src/routes/lp.tsx) |
-| `/proofs` | Contracts, Wasm hashes, the Registry gate, drills, `bun run verify`, every transaction | [`routes/proofs.tsx`](src/routes/proofs.tsx) |
+| `/proofs` | Contracts, Wasm hashes, the Registry gate, drills, a live "Verified source" check from `/v1/verify`, every transaction | [`routes/proofs.tsx`](src/routes/proofs.tsx) |
 
 ## Wallet actions
 
@@ -90,7 +90,7 @@ bun run typecheck
 bun run lint
 ```
 
-18 pass on 2026-12-24. CI also runs `bun audit` on shipped dependencies (no critical advisories) and a production build.
+18 pass on 2026-12-24. `bun audit` reports no critical advisories in shipped dependencies (2026-12-25).
 
 ## Security
 

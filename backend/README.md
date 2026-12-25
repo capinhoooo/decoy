@@ -11,7 +11,7 @@ Bun, Fastify 5 and Prisma 7 on Postgres. Every write it makes (`poke`, `trip_bre
 ![runtime](https://img.shields.io/badge/runtime-Bun%201.4.4-0B2A3D)
 ![api](https://img.shields.io/badge/Fastify-5.12.10-1E7EA0)
 ![db](https://img.shields.io/badge/Prisma-7.10.1-1E7EA0)
-![tests](https://img.shields.io/badge/tests-188%20passing-4DB6D6)
+![tests](https://img.shields.io/badge/tests-216%20passing-4DB6D6)
 
 [Root README](../README.md)
 
@@ -53,6 +53,7 @@ All routes are `GET`. Responses set `cache-control: public, max-age=5` where the
 | `/v1/alerts` | Monitors that fired | `{"severity":"info","monitorId":"Info.1.M.2","ledger":6389434}` |
 | `/v1/errors` | Contract error codes by contract, for clients that decode simulation errors | |
 | `/v1/proofs` | `proofs/testnet.json` without XDR | |
+| `/v1/verify` | Live checks: the tripwire, the tag and the frozen build run this repo's builds (hashes from `proofs/testnet.json`), every pool follows the tag, the tag is the Registry's latest version (frozen: the frozen build), and both the tripwire and the tag Wasm record the SEP-58 build in `proofs/testnet.json` (`sep58-build`), and, after `bun run govern`, the owner is the recorded smart account with its threshold (`owner-multisig`) | `{"verified":true,"checks":[{"id":"tag-published","ok":true}]}` (trimmed) |
 | `/v1/commitment` | `commitment_of(hunter, exploit, salt)` from the tripwire, plus `committed_at` | see the [root README](../README.md#a-against-the-local-api) |
 
 Inputs are validated with JSON schemas; strkeys are checked with the SDK, salts must be 64 hex characters.
@@ -136,7 +137,7 @@ bun run typecheck
 bun run lint
 ```
 
-188 pass across 12 files in [`test/`](test): routes, config, deployment loading, events paging, alerts and the webhook signature, fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. CI also runs `bun audit`.
+216 pass across 14 files in [`test/`](test): routes, config, deployment loading, events paging, alerts and the webhook signature, fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
 
 ## Layout
 
