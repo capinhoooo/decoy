@@ -8,6 +8,8 @@
  */
 import { Address, Asset, Operation, scValToNative } from "@stellar/stellar-sdk";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   PASSPHRASE,
   RPC_URL,
@@ -21,6 +23,7 @@ import {
   sc,
   submit,
   writeProofs,
+  ROOT,
   type TxProof,
 } from "./lib/chain";
 
@@ -47,6 +50,12 @@ const hashes = {
   pool_frozen: await ensureUploaded(admin, "pool_frozen"),
   tripwire: await ensureUploaded(admin, "tripwire"),
 };
+
+// Deploy only SEP-58 release builds: `bun run build:release` writes them and release.json.
+const release = JSON.parse(readFileSync(join(ROOT, "proofs", "source", "release.json"), "utf8"));
+for (const [name, hash] of Object.entries(hashes)) {
+  if (release.wasm[name] !== hash) throw new Error(`${name} ${hash} is not the release build: run \`bun run build:release\``);
+}
 
 console.log("2. test assets (SACs issued by admin) and the XLM bounty token");
 const dca = await ensureSac(admin, "DCA");
@@ -136,6 +145,7 @@ writeProofs({
   tag: { owner: tripwire, name: TAG },
   registryName: REGISTRY_NAME,
   wasm: hashes,
+  release: { image: release.image, archive: release.archive, sha256: release.sha256, uri: release.uri },
   bounty: BOUNTY.toString(),
   patchDelaySecs: Number(PATCH_DELAY_SECS),
   admin: admin.publicKey(),

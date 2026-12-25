@@ -22,6 +22,7 @@ import {
   writeProofs,
   type TxProof,
 } from "./lib/chain";
+import { ownerCall } from "./lib/owner";
 
 const proofs = readProofs();
 if (!proofs?.demo) throw new Error("run `bun run demo` first: patch follows a frozen fleet");
@@ -44,7 +45,7 @@ if (hex(pending.hash) !== v2) throw new Error(`pending hash ${hex(pending.hash)}
 const free = await nextVersion(registry, name, pending.version);
 const taken = await read(registry, "fetch_hash", [sc.str(name), sc.str(pending.version)]).catch(() => null);
 if (taken && hex(taken) !== v2 && free !== pending.version) {
-  keep(await submit(admin, invoke(tripwire, "propose_patch", [sc.bytes(v2), sc.str(free)]), `propose_patch v2 ${free}`));
+  keep(await submit(admin, await ownerCall(admin, tripwire, "propose_patch", [sc.bytes(v2), sc.str(free)]), `propose_patch v2 ${free}`));
   pending = (await read(tripwire, "pending")) as typeof pending;
 }
 if (!pending) throw new Error("pending patch disappeared");
@@ -73,7 +74,7 @@ console.log("3. rotate in a fresh decoy, refund the bounty, seed and checkpoint 
 const rotated = keep(
   await submit(
     admin,
-    invoke(tripwire, "rotate_decoy", [sc.vec([sc.addr(tokens.DCA), sc.addr(tokens.DCB)]), sc.bytes(randomBytes(32).toString("hex"))]),
+    await ownerCall(admin, tripwire, "rotate_decoy", [sc.vec([sc.addr(tokens.DCA), sc.addr(tokens.DCB)]), sc.bytes(randomBytes(32).toString("hex"))]),
     "rotate_decoy",
   ),
 );

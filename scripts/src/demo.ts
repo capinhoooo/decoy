@@ -8,7 +8,7 @@
  * Every tx is appended to proofs/testnet.json with full XDR; refusals are recorded
  * as simulation errors, because the CLI and RPC will not accept a failing tx.
  */
-import { Address, Operation } from "@stellar/stellar-sdk";
+import { Account, Address, MuxedAccount, Operation } from "@stellar/stellar-sdk";
 import { randomBytes } from "node:crypto";
 import {
   contractIdFor,
@@ -131,7 +131,15 @@ refusals.push({
 console.log("4. THE HACK IS THE OFF SWITCH: one tx drains the decoy, pays the hunter, freezes the fleet");
 await waitLedgers(1);
 const before = await Promise.all([decoy, ...production].map((p) => read(p, "state")));
-const claim = keep(await submit(hunter, claimOp(hunter.publicKey(), exploit, reveal), "claim"));
+// Paid to an M address (CAP-84 claim_to), the shape of an exchange deposit address.
+const payTo = new MuxedAccount(new Account(hunter.publicKey(), "0"), "2026").accountId();
+const claim = keep(
+  await submit(
+    hunter,
+    invoke(tripwire, "claim_to", [sc.addr(hunter.publicKey()), sc.addr(exploit), sc.bytes(reveal), sc.addr(payTo)]),
+    "claim_to (pays an M address)",
+  ),
+);
 const after = {
   status: await read(tripwire, "status"),
   versions: await read(tripwire, "versions"),
@@ -174,6 +182,7 @@ writeProofs(
           exploit,
           greedy,
           claimTx: claim.proof.hash,
+          payTo,
           before,
           after,
           refusals,

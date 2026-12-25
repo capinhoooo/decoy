@@ -10,7 +10,8 @@
  *   stellar decoy hunt --wasm <exploit.wasm> commit, deploy, wait a ledger, simulate, claim
  *   stellar decoy claim --exploit <C..>      reveal a commit made earlier by `hunt --no-claim`
  *
- * Flags: --tripwire <C..> (else DECOY_TRIPWIRE, else proofs/testnet.json), --no-claim, --build-only.
+ * Flags: --tripwire <C..> (else DECOY_TRIPWIRE, else proofs/testnet.json), --no-claim, --build-only,
+ *   --to <G|M|C|W..> pay the bounty to another address, such as an exchange deposit (claim_to, CAP-84).
  */
 import { $ } from "bun";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, cpSync } from "node:fs";
@@ -112,16 +113,18 @@ function saveHunt(exploit: string, data: object) {
 }
 
 async function claim(hunter: string, exploit: string, salt: string) {
-  const args = ["--hunter", hunter, "--exploit", exploit, "--salt", salt];
-  console.log("simulating claim (runs your exploit against the decoy, nothing is sent)...");
-  await invoke("no", "claim", args);
+  const to = flag("to");
+  const fn = to ? "claim_to" : "claim";
+  const args = ["--hunter", hunter, "--exploit", exploit, "--salt", salt, ...(to ? ["--to", to] : [])];
+  console.log(`simulating ${fn} (runs your exploit against the decoy, nothing is sent)...`);
+  await invoke("no", fn, args);
   if (has("build-only")) {
     console.log("simulation passed. --build-only: sign and send it yourself:");
-    console.log(`stellar contract invoke --id ${tripwireId()} --build-only -- claim ${args.join(" ")}`);
+    console.log(`stellar contract invoke --id ${tripwireId()} --build-only -- ${fn} ${args.join(" ")}`);
     return;
   }
-  await invoke("yes", "claim", args);
-  console.log(`claimed: bounty paid to ${hunter}, fleet frozen. stellar decoy status to see it.`);
+  await invoke("yes", fn, args);
+  console.log(`claimed: bounty paid to ${to ?? hunter}, fleet frozen. stellar decoy status to see it.`);
 }
 
 switch (cmd) {

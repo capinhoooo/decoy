@@ -6,7 +6,7 @@
  * then Horizon (full history: inclusion and success), and its stored envelope must
  * hash to the recorded tx hash. Events are decoded from the stored result meta.
  */
-import { Address, Horizon, TransactionBuilder, humanizeEvents, rpc, xdr } from "@stellar/stellar-sdk";
+import { Address, Horizon, MuxedAccount, TransactionBuilder, humanizeEvents, rpc, xdr } from "@stellar/stellar-sdk";
 import { PASSPHRASE, explorer, read, readProofs, sc, server } from "./lib/chain";
 
 const HORIZON = process.env.HORIZON_URL ?? "https://horizon-testnet.stellar.org";
@@ -37,7 +37,7 @@ for (const t of proofs.transactions as any[]) {
   check(ok && envHash === t.hash, t.label, `${source} ledger ${t.ledger}`);
 }
 
-const claim = (proofs.transactions as any[]).find((t) => t.label === "claim");
+const claim = (proofs.transactions as any[]).find((t) => t.hash === proofs.demo?.claimTx);
 if (claim) {
   console.log("\n== The claim tx: exploit, payout and freeze in one transaction");
   const meta = xdr.TransactionMeta.fromXDR(claim.resultMetaXdr, "base64");
@@ -48,6 +48,32 @@ if (claim) {
     check(names.includes(want), `event ${want} emitted by tripwire`, explorer("tx", claim.hash));
   }
   check(names.filter((n) => n === "transfer").length >= 3, "token transfers: drain to exploit + bounty to hunter");
+  if (proofs.demo?.payTo?.startsWith("M")) {
+    const id = MuxedAccount.fromAddress(proofs.demo.payTo, "0").id();
+    const muxed = events.some((e) => String(e.topics[0]) === "transfer" && String((e.data as any)?.to_muxed_id) === id);
+    check(muxed, `bounty paid to M address (claim_to, CAP-84)`, `to_muxed_id ${id}`);
+  }
+}
+
+console.log("\n== SEP-58: the deployed Wasm records its reproducible build");
+const release = proofs.release;
+const metaOf = (id: string) => {
+  const r = Bun.spawnSync(["stellar", "contract", "info", "meta", "--id", id, "--network", "testnet", "--output", "json"], { stdout: "pipe", stderr: "pipe" });
+  if (r.exitCode !== 0) return null;
+  const out: Record<string, string[]> = {};
+  for (const e of JSON.parse(r.stdout.toString()) as any[]) {
+    const { key, val } = e.sc_meta_v0 ?? {};
+    if (key) (out[key] ??= []).push(val);
+  }
+  return out;
+};
+if (!release) check(false, "proofs file has a SEP-58 release", "deployment predates it");
+else {
+  for (const [label, id] of [["tripwire", proofs.contracts.tripwire], ["decoy pool", proofs.contracts.decoy]] as const) {
+    const m = metaOf(id);
+    const ok = !!m && m.bldimg?.[0] === release.image && m.source_sha256?.[0] === release.sha256 && !!m.bldopt?.includes("--locked");
+    check(ok, `${label} meta: pinned image, --locked, source ${release.sha256.slice(0, 12)}`, m ? `${m.bldopt?.join(" ")}` : "meta unreadable");
+  }
 }
 
 console.log("\n== Fleet identity: every pool runs ExternalRef(tripwire, tag)");
@@ -105,6 +131,22 @@ if (proofs.breachDrill) {
   const st = await read(d.tripwire, "status");
   check(Array.isArray(st) && st[0] === "Frozen" && st[1]?.[0] === "Breach", "drill fleet frozen by trip_breach", j(st));
   check(d.ledgersToFreeze <= 5, `frozen ${d.ledgersToFreeze} ledgers after the drain`);
+}
+
+if (proofs.governance) {
+  const g = proofs.governance;
+  console.log("\n== Governance: the tripwire's owner is a 2-of-3 OpenZeppelin smart account");
+  const owner = String(await read(tripwire, "get_owner"));
+  check(owner === g.account, "owner is the smart account", owner);
+  const inst = await server.getContractInstance(g.account);
+  const exe = inst.executable;
+  const code = exe.type === "contractExecutableWasm" ? Buffer.from((exe.wasmHash as any).value as Uint8Array).toString("hex") : exe.type;
+  check(code === g.accountWasm, "account runs OpenZeppelin stellar-accounts v0.8.0", code.slice(0, 12));
+  const rule = (await read(g.account, "get_context_rule", [sc.u32(0)])) as any;
+  const signers = (rule?.signers ?? []).length;
+  const threshold = Number(await read(g.thresholdPolicy, "get_threshold", [sc.u32(0), sc.addr(g.account)]));
+  check(signers === 3 && threshold === g.threshold, `default rule: ${threshold} of ${signers} signers, threshold policy ${g.thresholdPolicy.slice(0, 8)}`);
+  for (const r of g.refusals ?? []) check(!!r.error, `${r.label} refused`, r.expected);
 }
 
 console.log(`\n${failed === 0 ? "ALL CHECKS PASSED" : `${failed} CHECK(S) FAILED`}`);
