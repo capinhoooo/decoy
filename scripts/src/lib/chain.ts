@@ -7,6 +7,7 @@ import {
   Keypair,
   Networks,
   Operation,
+  SorobanDataBuilder,
   TransactionBuilder,
   hash,
   nativeToScVal,
@@ -21,7 +22,7 @@ import { dirname, resolve } from "node:path";
 export const ROOT = resolve(import.meta.dir, "../../..");
 export const WASM_DIR = resolve(ROOT, "contracts/target/wasm32v1-none/release");
 export const PROOFS = process.env.PROOFS_PATH ?? resolve(ROOT, "proofs/testnet.json");
-const KEYS = resolve(ROOT, ".decoy-keys.json");
+export const KEYS = resolve(ROOT, ".decoy-keys.json");
 
 export const RPC_URL = process.env.RPC_URL ?? "https://soroban-testnet.stellar.org";
 export const PASSPHRASE = process.env.NETWORK_PASSPHRASE ?? Networks.TESTNET;
@@ -133,6 +134,25 @@ export async function submit(
     proof,
     returnValue: res.status === rpc.Api.GetTransactionStatus.SUCCESS ? res.returnValue : undefined,
   };
+}
+
+/** Extends ledger entries we do not own (permissionless) to `extendTo` ledgers; the source pays the rent. */
+export async function extendTtl(source: Keypair, keys: xdr.LedgerKey[], extendTo: number, label: string) {
+  const account = await retry(() => server.getAccount(source.publicKey()));
+  const raw = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    .addOperation(Operation.extendFootprintTtl({ extendTo }))
+    .setSorobanData(new SorobanDataBuilder().setReadOnly(keys).build())
+    .setTimeout(60)
+    .build();
+  const sim = await retry(() => server.simulateTransaction(raw));
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`${label}: simulation failed: ${sim.error}`);
+  const tx = rpc.assembleTransaction(raw, sim).build();
+  tx.sign(source);
+  const sent = await retry(() => server.sendTransaction(tx));
+  if (sent.status === "ERROR") throw new Error(`${label}: send failed: ${sent.errorResult?.toXDR("base64")}`);
+  const res = await server.pollTransaction(sent.hash, { attempts: 30, sleepStrategy: rpc.LinearSleepStrategy });
+  if (res.status !== rpc.Api.GetTransactionStatus.SUCCESS) throw new Error(`${label}: ${sent.hash} ${res.status}`);
+  console.log(`  ${label}: ${sent.hash}`);
 }
 
 export function invoke(contractId: string, method: string, args: xdr.ScVal[]): xdr.Operation {

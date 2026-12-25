@@ -8,7 +8,7 @@
     "build:contracts": "cd contracts && stellar contract build --locked",
     "test:contracts": "bun run build:contracts && cd contracts && cargo test --locked",
     "deploy": "cd scripts && bun install --frozen-lockfile && bun src/deploy.ts",
-    "demo": "bun run build:contracts && bun run build:release && bun run deploy && cd scripts && bun src/demo.ts && bun src/patch.ts && bun src/govern.ts",
+    "demo": "bun run build:contracts && bun run build:release && bun run deploy && cd scripts && bun src/demo.ts && bun src/patch.ts && bun src/govern.ts && bun src/govern-pq.ts",
     "verify": "cd scripts && bun install --frozen-lockfile && bun src/verify.ts",
     "keepalive": "cd scripts && bun src/keepalive.ts",
     "test": "bun run test:contracts && cd backend && bun test && cd ../web && bun run test",
@@ -16,6 +16,7 @@
     "keeper": "cd scripts && bun src/keeper.ts",
     "reproduce": "cd scripts && bun src/reproduce.ts",
     "build:release": "cd scripts && bun src/release.ts",
-    "govern": "cd scripts && bun src/govern.ts"
+    "govern": "cd scripts && bun src/govern.ts",
+    "govern:pq": "cd scripts && bun src/govern-pq.ts"
   }
 }

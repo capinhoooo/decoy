@@ -135,7 +135,7 @@ if (proofs.breachDrill) {
 
 if (proofs.governance) {
   const g = proofs.governance;
-  console.log("\n== Governance: the tripwire's owner is a 2-of-3 OpenZeppelin smart account");
+  console.log(`\n== Governance: the tripwire's owner is an OpenZeppelin smart account (${g.rule ?? `${g.threshold} of ${g.signers.length}`})`);
   const owner = String(await read(tripwire, "get_owner"));
   check(owner === g.account, "owner is the smart account", owner);
   const inst = await server.getContractInstance(g.account);
@@ -143,10 +143,19 @@ if (proofs.governance) {
   const code = exe.type === "contractExecutableWasm" ? Buffer.from((exe.wasmHash as any).value as Uint8Array).toString("hex") : exe.type;
   check(code === g.accountWasm, "account runs OpenZeppelin stellar-accounts v0.8.0", code.slice(0, 12));
   const rule = (await read(g.account, "get_context_rule", [sc.u32(0)])) as any;
-  const signers = (rule?.signers ?? []).length;
+  const signers: any[] = rule?.signers ?? [];
   const threshold = Number(await read(g.thresholdPolicy, "get_threshold", [sc.u32(0), sc.addr(g.account)]));
-  check(signers === 3 && threshold === g.threshold, `default rule: ${threshold} of ${signers} signers, threshold policy ${g.thresholdPolicy.slice(0, 8)}`);
-  for (const r of g.refusals ?? []) check(!!r.error, `${r.label} refused`, r.expected);
+  check(signers.length === g.signers.length && threshold === g.threshold, `default rule: ${signers.length} signers, threshold ${threshold}, policy ${g.thresholdPolicy.slice(0, 8)}`);
+  if (g.mlDsa) {
+    const pq = signers.find((x) => x?.[0] === "External" && String(x[1]) === g.mlDsa.verifier);
+    const keyHash = pq ? Buffer.from(pq[2]).toString("hex") : "none";
+    check(keyHash === g.mlDsa.keyHash, `ML-DSA-65 signer on the rule (CAP-87), verifier ${g.mlDsa.verifier.slice(0, 8)}`, `sha256(pk) ${keyHash.slice(0, 12)}`);
+    const vinst = await server.getContractInstance(g.mlDsa.verifier);
+    const vexe = vinst.executable as any;
+    const vcode = Buffer.from(vexe.wasmHash.value as Uint8Array).toString("hex");
+    check(vcode === g.mlDsa.verifierWasm, "ML-DSA verifier runs the reviewed Wasm", vcode.slice(0, 12));
+  }
+  for (const r of [...(g.refusals ?? []), ...(g.pqRefusals ?? [])]) check(!!r.error, `${r.label} refused`, r.expected);
 }
 
 console.log(`\n${failed === 0 ? "ALL CHECKS PASSED" : `${failed} CHECK(S) FAILED`}`);

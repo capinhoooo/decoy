@@ -9,7 +9,7 @@
 import { Address, Operation, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { randomBytes } from "node:crypto";
 import { createEd25519Signer, signerToScVal } from "smart-account-kit";
-import { ACCOUNT_WASM, ED25519_VERIFIER, THRESHOLD_POLICY, asAccount, proofOf } from "./lib/owner";
+import { ACCOUNT_WASM, ED25519_VERIFIER, THRESHOLD_POLICY, asAccount, ed25519, proofOf } from "./lib/owner";
 import {
   expectFailure,
   explorer,
@@ -73,7 +73,7 @@ if (currentOwner !== account) {
   console.log("2. hand the tripwire to the smart account (two steps: transfer, then accept)");
   const latest = (await server.getLatestLedger()).sequence;
   keep(await submit(admin!, invoke(tripwire, "transfer_ownership", [sc.addr(account), sc.u32(latest + 1_000)]), "transfer_ownership to smart account"));
-  keep(await submit(admin!, await asAccount(admin!, account, tripwire, "accept_ownership", [], [governor1!, governor2!]), "accept_ownership (2 of 3 governors)"));
+  keep(await submit(admin!, await asAccount(admin!, account, tripwire, "accept_ownership", [], [ed25519(governor1!), ed25519(governor2!)]), "accept_ownership (2 of 3 governors)"));
 }
 console.log(`  owner ${String(await read(tripwire, "get_owner"))}`);
 
@@ -89,11 +89,11 @@ refusals.push({
 refusals.push({
   label: "one governor cannot propose a patch",
   expected: "#3202 from the threshold policy",
-  ...(await expectFailure(admin!.publicKey(), await asAccount(admin!, account, tripwire, "propose_patch", proposeArgs, [governor3!]))),
+  ...(await expectFailure(admin!.publicKey(), await asAccount(admin!, account, tripwire, "propose_patch", proposeArgs, [ed25519(governor3!)]))),
 });
 for (const r of refusals) console.log(`  refused: ${r.label}: ${r.error}`);
-keep(await submit(admin!, await asAccount(admin!, account, tripwire, "propose_patch", proposeArgs, [governor2!, governor3!]), "propose_patch (governors 2 and 3)"));
-keep(await submit(admin!, await asAccount(admin!, account, tripwire, "cancel_patch", [], [governor1!, governor3!]), "cancel_patch (governors 1 and 3)"));
+keep(await submit(admin!, await asAccount(admin!, account, tripwire, "propose_patch", proposeArgs, [ed25519(governor2!), ed25519(governor3!)]), "propose_patch (governors 2 and 3)"));
+keep(await submit(admin!, await asAccount(admin!, account, tripwire, "cancel_patch", [], [ed25519(governor1!), ed25519(governor3!)]), "cancel_patch (governors 1 and 3)"));
 console.log(`  pending after cancel: ${JSON.stringify(await read(tripwire, "pending"))}`);
 
 writeProofs({
