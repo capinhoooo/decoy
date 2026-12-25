@@ -291,6 +291,41 @@
    "ledger": 6431237,
    "createdAt": "1798179844",
    "status": "SUCCESS"
+  },
+  {
+   "label": "deploy hybrid post-quantum account",
+   "hash": "93bf947c90501cec6c439233ec721b66435110658c99a36be4314dbffadf7f55",
+   "ledger": 6431922,
+   "createdAt": "1798183269",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "transfer_ownership to hybrid account (2 of 3 Ed25519)",
+   "hash": "08aed90b450672a47a3dd8c28fda65906902bbf79463f87735a09322e7aff6ce",
+   "ledger": 6431924,
+   "createdAt": "1798183279",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "accept_ownership (ML-DSA + 2 Ed25519)",
+   "hash": "a48a7c1bfdf26285e39f426db468058ad08228d312798cb293d40afb0981edf3",
+   "ledger": 6431925,
+   "createdAt": "1798183284",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "propose_patch (ML-DSA + governors 2 and 3)",
+   "hash": "19b13caf700e07116c32f0da545c9c43a6fc3132e6f1e5e58a00b06545a45f45",
+   "ledger": 6431927,
+   "createdAt": "1798183294",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "cancel_patch (ML-DSA + governors 1 and 3)",
+   "hash": "c91c7c732d724af829634c5d506302b07d3e2535c5e90e99ceeb4edc31ffef7d",
+   "ledger": 6431928,
+   "createdAt": "1798183299",
+   "status": "SUCCESS"
   }
  ],
  "demo": {
@@ -418,15 +453,16 @@
   "command": "TRIPWIRE_ID=<id> bun run keeper"
  },
  "governance": {
-  "account": "CBVN5F5P2UJRDKYQPD4XFLWEXTS6CWAMALOBV34FTOVVJ72NWTUHI4PF",
+  "account": "CA5RPXQV6SUKFUVB7VTV2XGLIVDRPAKKW7Z2O5TAT5QMPI2VJWZYVGNJ",
   "accountWasm": "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1",
   "verifier": "CAAVTMCBXEIBPR64EAASKFXERVPYFZA2JYP5A3BG6PESWEFUJX5IHKN4",
-  "thresholdPolicy": "CAZ2WFUDXGX265LOEARFEOYYUL6F4BYWXZLGUAWZNJY3MRFPNLSZVS4S",
-  "threshold": 2,
+  "thresholdPolicy": "CDBYLFLUNPAYGE3AHZSMB4TFWECFCCHX6CJFMFO6HRPKK2W5PFU2LCKE",
+  "threshold": 4,
   "signers": [
    "GD7HWYL6N52DHKC4I3QT2SFZZGDS7COOVP5QFVX3D7BTTRHVMSY2BOQK",
    "GCBDOG7OZ3JJT4BZ7DETQ6ELD4C4MPDCJIP4BBSAEYX2EJKUXA7NOAYM",
-   "GBM25SARR7QLII6YLQ535PUPPMWPMKAZG2KHLXE5QOAK2TE5GCYEM7DB"
+   "GBM25SARR7QLII6YLQ535PUPPMWPMKAZG2KHLXE5QOAK2TE5GCYEM7DB",
+   "ML-DSA-65"
   ],
   "ranAt": "2026-12-25T06:24:06.731Z",
   "refusals": [
@@ -438,6 +474,40 @@
    {
     "label": "one governor cannot propose a patch",
     "expected": "#3202 from the threshold policy",
+    "error": "HostError: Error(Auth, InvalidAction)"
+   }
+  ],
+  "previousAccounts": [
+   "CBVN5F5P2UJRDKYQPD4XFLWEXTS6CWAMALOBV34FTOVVJ72NWTUHI4PF"
+  ],
+  "rule": "ML-DSA-65 plus 2 of 3 Ed25519",
+  "weights": {
+   "ed25519": 1,
+   "mlDsa65": 2
+  },
+  "mlDsa": {
+   "parameterSet": "ML-DSA-65",
+   "verifier": "CANJ3PIMAOBUEIJRQN7FZ2MHUISKQH7PDXHU4L5HLRMK6HSUSFTB6J43",
+   "verifierWasm": "041be009d865a6e1358c3b59d48e50348e6684d514b9e60aef4a544101c5249b",
+   "context": "manatee-wallet/v1",
+   "keyHash": "3d022e3b3b185b65be0bd7ce5554c05e8c8a83fd8895b7019c7fb88b54908580",
+   "publicKey": "1c9010d494fea721ee0ca4e7cad306c7b6490781cc5bba763869cfefd773c022238f4e0d947efe88173d3390d661d85d2fc8ebccacb9f0173d3cd2ac419d5c1bf175e200227427fe835a38a65a5a3bd61c1c065c82e5db46f688a943f126538214ec3791fbe396af78334ea12f4d93397f02542f5fbb77cfc79d9c74e301ce2950a50852ce3c23954e3c137b76db088110be2c0e06cd10112f6372eed42639ba7afd71f4ff497f6e577a84b86a5a42b2a7340c31533106903898998cc57480208f6173ab54f119c2ba20b75107fc3e8c896e51b8f6e259ae69f5122473008e5b08efe2089f4e07e662264e6617c64f0eb8b49b5f2c20cce017aefae100653f6f71721347e9ebfeec7162061a26ce2d783017f0328462926106bec5d2cbdfa4791a186cfb436e41485a79292b58ced118f1757766dde4a482885dd26de733d86dd31e98c12fb921c13d64dcf7542745c60dbff66b24f11c335fd96dc615d23f51b57ab22bbb0b507804402f5665dd3cbd936ba0f4b220d2f5f9659dbe1eb038474bd7ca0aede29d2cec2924fd041b04ba48f5c3c28f86ba7495d553b5ce7bf100bf08730a150493fcce963f7621fdac554dfcfea3687c5771834858fa0c959dd09dc18e5283896fa63cc0fae16ddb044e78345f1e62aaed0cc47f3b1bd057c408e9a80ed8e8f24209efccb3680ed959135c945ff226297f5bbcfed6c4ab82cfa98d34cb26b3d38807a49a50e86499d0d0ca4ec2fd8bd080b081a32fa594ba785d03fb283a9a4431732ce3b57d1f3a54fa76d6b62bdcc167f7473c867325d2994559ce691536cde4f2c8a6ce029a3d3725fca1eb1ac729a320a3ac27db3efed59c3d69397657dadec4f0dcd42614bfc8c556f7cd6ac75348e5dcc873d35ac76ef1f2309f92593c3f281f5f25c3aa9678c166be12aa151060bc18645c6c8b2247bbb3b94ea1b63bfe8b056a0c7edef0f141bcd98b4d094e6ba33d69d925906ecfd97fb1c894affc80fe7080eded0badea8092c8c24f6aa6865b6760c867114abb3423fec6769b7e4efa1286aa0d9a6532105af371424d3d34342cc2432535b4e6f9e68628a7e4cdde243c31730c7d4e249bb948c103971cf771695b0fce3b85f830900411b2f4600d136759c4e143a41f1e0de9f0087b6432930f381df07d7e0a2ff4845b56982a74afccdf877f7729f5be35a81fafe36c8d0b1850a4ed58ffe6c2a2086d7dcb0290f255ddbbde4fa02e710eaaffbdbcc115a62502ea6b5112d0943dbb4cc3b22fc11ea0888e111fdf7a76d2f612fd1219c65725a7ce5aedb0201c3818fb7ef6636e93a7fbc8f056d496f7f20d17864b773b83167bc16c6a91f648ea0803106445dd735c225ca056f779410bfd2020732df8fb54a4c868775b27b51376d7232beda5199cf887e4e309aec06dfddca221db47a36f407e0b6003093ab47934f64540a3d89b7f41932653e9ca47b7fdbf1ae1c9880b9697d02d2d62d070e06bb1abc03bcc42529d6fdbf2268310bf2909f4ab4f220a10d47c3b2404c7ad5ea570ad85a9001ea567937c2c62a965eba438806601662d4a96f8eaafc8c901ab2e7dc85e8255672fa754f7ebae8af978f39336723b3777c32197f19e1f784c3f9c910bb95166f5599a82a64a6071be265decb39a6d48e4113a9151ff95a9e90229eeebf0ae6bf8c24c78efa797e427f7eff936995d1860412e8a7f6957f08059f8952a5e447898308a53d5cc0b56dc6999bcf872eebbdc339977870f7fbe57ae5b5d963179e40b22b9bf04f9af36177e2b85bf796ca8f758c6111209d11428a4dbd315fe196e177e83457d43f4034b1f8eae23ac2cca8e5b9fb1d127c81e682189a0dfad335c8376dfb2c7f79726c03178d3735b80c15510c10c1732b872b02b3a438b6251a57af284d0d610b3509b34a9a56d58141d647383455ac58b040c98163a3e40dd3b11dd41ad4f8e488a0241354db066e8fbdc01138abb8fea73c25a24eea369174ad3597aa1b5b7d80145dd23a1b98da781359299efa2fbffd44ee3bf5327ce6b0e35c6e81fe5dee56b7ef2e0179dab2aec7161eae403c54c4917f92c4ad7a4d1cd825fb788fd9eecfd3967845eb6bd6105af91fd658082309eda384bc01b7368dd0c481e309dd10b3f16bda3b45347dee86bb7e38ecb35574cbb0fbcf34b2f3db511d52bd9c5846c4a0183d6b98c14ea4ff443b8db21fafe2794a656c091e350f1daa1d42501270df28cf5c6216cc29aee478f9633ec8b1cc7b87c3ee540ea8763ecbb197f1fc6fdf76fa784dafce354b0692ab24b3bf32860d0a2f6f458bcb58380b06476cf2d37472181660186c00230444a53024aaf961fa6c0baa9b6b642e414ce7bb428873c77f5f8e3ae7e7bf9222bcf73a405fe45876b6e12387b6075cbdac112805608d0fa46dc268dca88ecd86aecc57333a63a2a7d4da2e47b0d6319bc0d8af0ad778f626fc0d77830f5dacfea4c37d3abf6d02c497a0d458d70857be72841fd14ccf1b31a5eb25379c4cbf7e95e3a7da2925a56708ea0a093450e1b63d813a39f68c2e0b95bc28eb9541a4ac59826322a43506006c9e8190f9173efb0297d0cd6e5d7e9324c13be9536b98cbc39c0e20758ff71091d2928b555b4274f032a441d1ef2d187dba4eff4afcfa031d1bf6b028da5b1d0b7808f271864850187f133dffd90dc182dca68c21ceccfa5739d268b42e9334e6febf2fb83234d919e6c911f5eb365ac3a5f0fcf71ceedff639f8d33758fa7"
+  },
+  "pqRanAt": "2026-12-25T07:21:42.563Z",
+  "pqRefusals": [
+   {
+    "label": "all three Ed25519 governors, no ML-DSA",
+    "expected": "#3213 NotAllowed from the weighted policy (weight 3 of 4)",
+    "error": "HostError: Error(Auth, InvalidAction)"
+   },
+   {
+    "label": "ML-DSA with one Ed25519 governor",
+    "expected": "#3213 NotAllowed from the weighted policy (weight 3 of 4)",
+    "error": "HostError: Error(Auth, InvalidAction)"
+   },
+   {
+    "label": "two Ed25519 governors with an ML-DSA signature under another context",
+    "expected": "Error(Crypto, InvalidInput) from the ML-DSA verifier",
     "error": "HostError: Error(Auth, InvalidAction)"
    }
   ]
