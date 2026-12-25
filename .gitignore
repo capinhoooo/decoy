@@ -39,3 +39,7 @@ AGENTS.md
 CLAUDE.md
 .mcp.json
 docs/DEMO_SCRIPT.md
+
+# Local Netlify folder
+.netlify
+docs/SUBMISSION.md

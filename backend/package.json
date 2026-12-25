@@ -19,6 +19,7 @@
     "@fastify/cors": "11.4.3",
     "@fastify/helmet": "13.2.1",
     "@fastify/rate-limit": "11.3.1",
+    "@netlify/database": "2.0.6",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "@stellar/stellar-sdk": "17.5.0",
@@ -38,8 +39,6 @@
     "typescript-eslint": "8.77.0"
   },
   "overrides": {
-    "axios": "1.21.1",
-    "effect": "3.22.6",
-    "mysql2": "3.25.0"
+    "light-my-request": "6.6.0"
   }
 }

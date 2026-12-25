@@ -1,0 +1,16 @@
+# Netlify: the API runs as one function (netlify/functions/api.mts) on every path; the events
+# indexer, keeper and keepalive run as scheduled functions. Postgres is Netlify Database
+# (NETLIFY_DB_URL); netlify/database/migrations mirrors prisma/migrations and Netlify applies it.
+[build]
+  command = "mkdir -p public && DATABASE_URL=\"${NETLIFY_DB_URL:-postgresql://build@localhost:5432/build}\" bunx prisma generate"
+  publish = "public"
+
+[build.environment]
+  NODE_ENV = "production"
+  LOG_LEVEL = "info"
+
+[functions]
+  node_bundler = "esbuild"
+  # Loaded at runtime: the generated Prisma client and the helper it require()s.
+  # The proofs file is bundled by src/netlify.ts.
+  included_files = ["prisma/generated/**", "node_modules/@prisma/client-runtime-utils/**"]
