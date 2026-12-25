@@ -76,6 +76,19 @@ Pages `getEvents` for the tripwire and every pool. `getEvents` takes at most 5 f
 
 `bump()` does not reach the tripwire's owner: an OpenZeppelin smart account, its weighted policy and two verifiers, none of them ours. [`governance-ttl.ts`](src/lib/stellar/governance-ttl.ts) reads their instances and code and, under 7 days, sends one permissionless `ExtendFootprintTTL` to 30 days ([`Soroban.extendTtl`](src/lib/stellar/soroban.ts)). An archived one logs `GOVERNANCE_ARCHIVED`; a failed extension logs `GOVERNANCE_KEEPALIVE_FAILED`. On 2026-12-25 the weighted policy had 0.6 days left before this existed.
 
+## Hosting on Netlify
+
+The hosted API runs as Netlify Functions ([`netlify.toml`](netlify.toml), site base directory `backend`):
+
+| Function | What | When |
+|---|---|---|
+| [`api.mts`](netlify/functions/api.mts) | Every route, replayed into Fastify with `inject()` | Each request |
+| [`events.mts`](netlify/functions/events.mts) | One events-indexer pass | Every 5 min |
+| [`keeper.mts`](netlify/functions/keeper.mts) | One keeper pass (`poke` or `trip_breach`) | Every 15 min |
+| [`keepalive.mts`](netlify/functions/keepalive.mts) | `bump`, then the owner's dependencies | Hourly |
+
+Postgres is Netlify Database; [`netlify/database/migrations`](netlify/database/migrations) mirrors `prisma/migrations` and Netlify applies it on each Git-triggered deploy. [`src/netlify.ts`](src/netlify.ts) maps `NETLIFY_DB_URL` to `DATABASE_URL` and bundles `proofs/testnet.json`, and [`src/runtime.ts`](src/runtime.ts) is the wiring the server and the functions share. Functions run on Node, so `light-my-request` is pinned to 6.6.0 (its 6.8 `require()`s the ESM-only `cookie` 2). Runtime env on the site: `CORS_ORIGINS`, `KEEPER_ENABLED`, `NODE_ENV`, `LOG_LEVEL`. With no `KEEPER_SECRET`, each function instance uses a fresh friendbot-funded testnet key.
+
 ## Alerts
 
 | Monitor | Severity | Fires when |

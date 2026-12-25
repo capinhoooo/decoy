@@ -151,6 +151,8 @@ A bug that never lowers `decoy_health` (governance capture, a frozen-funds bug, 
 
 ## Try it in two minutes
 
+No install at all: open [decoy-stellar.netlify.app](https://decoy-stellar.netlify.app), or `curl -s https://decoy-stellar-api.netlify.app/v1/verify | jq .verified`.
+
 ### A. Against the local API
 
 From the repo root:
@@ -347,7 +349,8 @@ sequenceDiagram
 | Deployer (former owner, now powerless over the fleet) | `GACWTGJYXWMQ243ZKKOBWCKPZ427WCLMI2NJ563S7NSMBPLUF5VYBRVO` |
 | Breach-drill fleet (separate, frozen) | tripwire `CDWENXJZ75DWS57MY7GTLP5BSZKRDENJFVYMSUM5YV6UZJICH254DVE2` |
 | Wasm hashes | `tripwire` `967c0114…dc59`, `pool_v1` `5d7e6e3c…f6e5`, `pool_v2` `c93d304b…5d80`, `pool_frozen` `e9645af7…d886` |
-| Web and API | Not hosted. `docker compose up` runs both locally against this deployment. |
+| Web | [decoy-stellar.netlify.app](https://decoy-stellar.netlify.app) (Netlify) |
+| API | [decoy-stellar-api.netlify.app/v1/verify](https://decoy-stellar-api.netlify.app/v1/verify) (Netlify Functions; `docker compose up` runs both locally too) |
 
 ## Live evidence
 
@@ -544,7 +547,7 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | Owner | An OpenZeppelin smart account needing ML-DSA-65 plus 2 of 3 Ed25519. All four testnet keys are held by one person for the demo; production would give each to a different holder. The ML-DSA verifier is [Manatee Wallet's](https://github.com/lightsail-network/manatee-wallet/tree/main/contracts/mldsa-verifier) (MIT, unaudited, reviewed here: stateless, no admin, Wasm `041be009…`). |
 | Front-running | Copying a deployed exploit or its Wasm is refused. A copier who rewrites the Wasm bytes and wins the apply order inside one ledger can still race. |
 | Security review | An AI security review during the hackathon, not a third-party audit. |
-| Web and API | Run locally; not hosted. |
+| Web and API | Hosted on Netlify's free plan, against this testnet deployment; also run locally with `docker compose up`. |
 | Demo video | Not recorded. |
 
 ## Security
