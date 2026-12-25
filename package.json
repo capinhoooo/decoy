@@ -17,6 +17,9 @@
     "reproduce": "cd scripts && bun src/reproduce.ts",
     "build:release": "cd scripts && bun src/release.ts",
     "govern": "cd scripts && bun src/govern.ts",
-    "govern:pq": "cd scripts && bun src/govern-pq.ts"
+    "govern:pq": "cd scripts && bun src/govern-pq.ts",
+    "rehearsal": "cd scripts && PROOFS_PATH=../proofs/rehearsal.json bun src/rehearsal.ts",
+    "scene": "cd scripts && PROOFS_PATH=../proofs/rehearsal.json bun src/rehearsal-act.ts",
+    "owner-drill": "cd scripts && bun src/owner-drill.ts"
   }
 }
