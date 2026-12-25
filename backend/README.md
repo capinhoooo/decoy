@@ -11,7 +11,7 @@ Bun, Fastify 5 and Prisma 7 on Postgres. Every write it makes (`poke`, `trip_bre
 ![runtime](https://img.shields.io/badge/runtime-Bun%201.4.4-0B2A3D)
 ![api](https://img.shields.io/badge/Fastify-5.12.10-1E7EA0)
 ![db](https://img.shields.io/badge/Prisma-7.10.1-1E7EA0)
-![tests](https://img.shields.io/badge/tests-216%20passing-4DB6D6)
+![tests](https://img.shields.io/badge/tests-217%20passing-4DB6D6)
 
 [Root README](../README.md)
 
@@ -137,7 +137,7 @@ bun run typecheck
 bun run lint
 ```
 
-216 pass across 14 files in [`test/`](test): routes, config, deployment loading, events paging, alerts and the webhook signature, fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
+217 pass across 14 files in [`test/`](test): routes, config, deployment loading, events paging, alerts and the webhook signature, fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
 
 ## Layout
 

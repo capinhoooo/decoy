@@ -12,7 +12,7 @@ Decoy is an on-chain bug bounty that is also a circuit breaker. A fleet of pools
 ![protocol](https://img.shields.io/badge/protocol-30%20Bell-0B2A3D)
 ![CAP 85](https://img.shields.io/badge/CAP%2085-shared%20executables-1E7EA0)
 ![soroban sdk](https://img.shields.io/badge/soroban%20sdk-30.0.0-1E7EA0)
-![tests](https://img.shields.io/badge/tests-283%20passing-4DB6D6)
+![tests](https://img.shields.io/badge/tests-284%20passing-4DB6D6)
 ![license](https://img.shields.io/badge/license-Apache%202.0-4DB6D6)
 
 Run it: [one command](#run-locally) · Check it without us: [`bun run verify`](#b-no-backend-at-all) · [Proofs](proofs/testnet.json)
@@ -120,6 +120,8 @@ That is the [vault fixture's](contracts/vault-mock/src/lib.rs#L82) implementatio
 
 ### Against SDF's DeFi security standards
 
+The value worth guarding is growing: real-world assets on Stellar passed $5 billion in November 2026, 12.7% of all tokenized RWAs, and quarterly volume reached $33.2 billion ([SDF Q3 2026](https://stellar.org/blog/foundation-news/q3-2026-the-rail-put-to-work)). SDF itself shipped Quorum Freeze this year, a network-level way to freeze compromised entries; Decoy is the protocol-level counterpart that a team runs without asking validators.
+
 SDF's [Stellar DeFi Security Standards and Best Practices](https://stellar.org/blog/ecosystem/stellar-defi-security-standards-and-best-practices) (July 2026) lists what protocols holding user funds should run. Decoy is a working piece of that list:
 
 | The standard asks for | Decoy |
@@ -127,14 +129,14 @@ SDF's [Stellar DeFi Security Standards and Best Practices](https://stellar.org/b
 | A standing bug bounty "scaled so the reward for a critical finding is meaningful relative to what an attacker could extract" | The bounty sits in the tripwire and is paid by the contract, not by a team that can stall. You size it; see [What it does not catch](#what-it-does-not-catch). |
 | Circuit breakers: "build them, test them, and know who can pull the lever" | The claim itself is the lever, and anyone can pull `trip_breach` on a drained pool. Both are tested and were drilled on testnet ([Proofs](web/src/routes/proofs.tsx)). |
 | Monitoring with "the ability to trigger a pause on the strength of an alert" | The keeper checks every pool's value per share every 5 minutes and freezes the fleet itself. |
-| Timelocks on non-urgent privileged changes | `propose_patch` then `apply_patch` after `patch_delay_secs`, in public, and only `propose_patch` signed by 2 of 3 governors through an OpenZeppelin smart account. |
+| Timelocks on non-urgent privileged changes | `propose_patch` then `apply_patch` after `patch_delay_secs`, in public, and only a `propose_patch` signed by ML-DSA-65 plus 2 of 3 Ed25519 governors through an OpenZeppelin smart account. |
 | Emergency powers that are narrow and documented | A freeze only repoints the tag to a frozen build of the same code: deposits and swaps stop, withdrawals stay open, nobody gains custody. |
 | Audit-to-deployment parity: "the code running in production should be the code that was reviewed" | Every deployed Wasm records a SEP-58 reproducible build (pinned official `stellar-cli` image, `--locked`, the sha256 of this repo's source archive). SDF's `stellar contract verify --id <contract>` rebuilds it from the chain alone and reports `Verified`; `/v1/verify` checks the same fields live, plus the Registry ([how](contracts/README.md#deployed-hashes)). |
 | A published disclosure policy | [Reporting a vulnerability](#reporting-a-vulnerability) |
 
 ### What you trust, and what you do not
 
-- **You hand code control to the tag owner.** The SDK says it plainly: with `ExternalRef`, "the owner now controls and can update the Wasm of the current contract." Decoy limits that power: a patch waits `patch_delay_secs` (capped at 30 days) in public, applies only if the Stellar Registry lists the exact hash for that version, and refuses to re-arm over a breach nobody tripped. And no single key holds that power: the owner is a 2-of-3 [OpenZeppelin smart account](https://docs.openzeppelin.com/stellar-contracts/accounts/smart-account) (stellar-accounts v0.8.0), whose threshold policy refuses one signer alone (`#3202`).
+- **You hand code control to the tag owner.** The SDK says it plainly: with `ExternalRef`, "the owner now controls and can update the Wasm of the current contract." Decoy limits that power: a patch waits `patch_delay_secs` (capped at 30 days) in public, applies only if the Stellar Registry lists the exact hash for that version, and refuses to re-arm over a breach nobody tripped. And no single key holds that power, classical or quantum: the owner is an [OpenZeppelin smart account](https://docs.openzeppelin.com/stellar-contracts/accounts/smart-account) (stellar-accounts v0.8.0) whose weighted policy needs an ML-DSA-65 signature (CAP-87, Protocol 30) plus 2 of 3 Ed25519 signatures. Three Ed25519 keys alone are refused (`#3213`), so breaking Ed25519 is not enough. The transaction's fee payer still signs with Ed25519, but it authorizes nothing on the account.
 - **You do not trust the hunter.** The contract decides; a greedy exploit reverts, a copied exploit is refused, and the bounty is paid only when your invariant fell on the decoy and nowhere else.
 - **Your users keep their exit.** A freeze never blocks withdrawals.
 
@@ -242,19 +244,22 @@ PASS  swap on a frozen pool refused  #1000 EnforcedPause
 PASS  patch before the timelock refused  #8 TooEarly
 == Stellar Registry gate
 PASS  Registry publishes decoy-pool@0.2.2 = the hash apply_patch installed  c93d304b7a36
-== Governance: the tripwire's owner is a 2-of-3 OpenZeppelin smart account
-PASS  owner is the smart account  CBVN5F5P2UJRDKYQPD4XFLWEXTS6CWAMALOBV34FTOVVJ72NWTUHI4PF
+== Governance: the tripwire's owner is an OpenZeppelin smart account (ML-DSA-65 plus 2 of 3 Ed25519)
+PASS  owner is the smart account  CA5RPXQV6SUKFUVB7VTV2XGLIVDRPAKKW7Z2O5TAT5QMPI2VJWZYVGNJ
 PASS  account runs OpenZeppelin stellar-accounts v0.8.0  c514d35ea67e
-PASS  default rule: 2 of 3 signers, threshold policy CAZ2WFUD
-PASS  no governor signature (the old admin key alone) cannot propose a patch refused  auth failure
-PASS  one governor cannot propose a patch refused  #3202 from the threshold policy
+PASS  default rule: 4 signers, threshold 4, policy CDBYLFLU
+PASS  ML-DSA-65 signer on the rule (CAP-87), verifier CANJ3PIM  sha256(pk) 3d022e3b3b18
+PASS  ML-DSA verifier runs the reviewed Wasm  041be009d865
+PASS  all three Ed25519 governors, no ML-DSA refused  #3213 NotAllowed from the weighted policy (weight 3 of 4)
+PASS  ML-DSA with one Ed25519 governor refused  #3213 NotAllowed from the weighted policy (weight 3 of 4)
+PASS  two Ed25519 governors with an ML-DSA signature under another context refused  Error(Crypto, InvalidInput) from the ML-DSA verifier
 == Breach drill: a thief skips the bounty, the public keeper freezes the fleet
 PASS  frozen 4 ledgers after the drain
 
 ALL CHECKS PASSED
 ```
 
-Trimmed; run on 2026-12-25. Public testnet RPC keeps 7 days of transactions, so [`proofs/testnet.json`](proofs/testnet.json) stores the envelope, result and meta XDR of all 36 transactions and `verify` falls back to Horizon when RPC has pruned them.
+Trimmed; run on 2026-12-25. Public testnet RPC keeps 7 days of transactions, so [`proofs/testnet.json`](proofs/testnet.json) stores the envelope, result and meta XDR of all 41 transactions and `verify` falls back to Horizon when RPC has pruned them.
 
 Or ask the chain through the Stellar CLI plugin (simulation only, nothing is signed):
 
@@ -321,6 +326,8 @@ sequenceDiagram
    > Real: trip [`2c3b4ac5…`](https://stellar.expert/explorer/testnet/tx/2c3b4ac5bba7bbc5cad8b161f42f16fe7c92a166a90d6b5d9139abb33300dff9), standalone [`5ad491b2…`](https://stellar.expert/explorer/testnet/tx/5ad491b24cc2d7af6cf7be5a79e79c5d1c184fbfbd0838fc8cee989ac4fd7a63)
 10. **Governance.** The deployer handed the tripwire to a 2-of-3 OpenZeppelin smart account in two steps (`transfer_ownership`, then `accept_ownership` signed by two governors). With no governor signature, or with one, `propose_patch` refused; the threshold policy returned `#3202`. Two governors proposed a patch and two others cancelled it.
    > Real: accept [`c8b3c23e…`](https://stellar.expert/explorer/testnet/tx/c8b3c23edcea5ea4cf6b37d1275b3eb5e913737e68a27d8fe82f962c863f9e79), propose [`82faa2d4…`](https://stellar.expert/explorer/testnet/tx/82faa2d4866d8d8319572542ce31c3e9ee75297e46e5ad2d76594db50a9b0ee7), cancel [`ee491ea4…`](https://stellar.expert/explorer/testnet/tx/ee491ea4eeded8e736db6c71c37a94a2acece319fa39077cba3a67c51b54025c)
+11. **Quantum-safe owner.** A second OpenZeppelin account took ownership from the 2-of-3 one. Its weighted policy gives each Ed25519 governor weight 1 and the ML-DSA-65 governor weight 2, against a threshold of 4. All three Ed25519 governors together, and ML-DSA with one Ed25519 governor, were refused with `#3213`; an ML-DSA signature made under another context failed in the verifier with `Error(Crypto, InvalidInput)`. ML-DSA plus two Ed25519 governors proposed a patch and cancelled it.
+   > Real: accept [`a48a7c1b…`](https://stellar.expert/explorer/testnet/tx/a48a7c1bfdf26285e39f426db468058ad08228d312798cb293d40afb0981edf3), propose [`19b13caf…`](https://stellar.expert/explorer/testnet/tx/19b13caf700e07116c32f0da545c9c43a6fc3132e6f1e5e58a00b06545a45f45), cancel [`c91c7c73…`](https://stellar.expert/explorer/testnet/tx/c91c7c732d724af829634c5d506302b07d3e2535c5e90e99ceeb4edc31ffef7d)
 
 ## Live deployment
 
@@ -335,7 +342,8 @@ sequenceDiagram
 | Stellar Registry (testnet subregistry) | [`CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S`](https://stellar.expert/explorer/testnet/contract/CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S) |
 | Bounty token (native XLM SAC) | [`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`](https://stellar.expert/explorer/testnet/contract/CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC) |
 | Reference exploit used by the demo | [`CDWZEFG5YBCVX674W6HUDFOMFP3YRENJZUBSSDJ6DLBTRFI67NGZCKZQ`](https://stellar.expert/explorer/testnet/contract/CDWZEFG5YBCVX674W6HUDFOMFP3YRENJZUBSSDJ6DLBTRFI67NGZCKZQ) |
-| Owner: 2-of-3 OpenZeppelin smart account | [`CBVN5F5P2UJRDKYQPD4XFLWEXTS6CWAMALOBV34FTOVVJ72NWTUHI4PF`](https://stellar.expert/explorer/testnet/contract/CBVN5F5P2UJRDKYQPD4XFLWEXTS6CWAMALOBV34FTOVVJ72NWTUHI4PF) (stellar-accounts v0.8.0 `c514d35e…`, threshold policy `CAZ2WFUDXGX265LOEARFEOYYUL6F4BYWXZLGUAWZNJY3MRFPNLSZVS4S`) |
+| Owner: OpenZeppelin smart account, ML-DSA-65 plus 2 of 3 Ed25519 | [`CA5RPXQV6SUKFUVB7VTV2XGLIVDRPAKKW7Z2O5TAT5QMPI2VJWZYVGNJ`](https://stellar.expert/explorer/testnet/contract/CA5RPXQV6SUKFUVB7VTV2XGLIVDRPAKKW7Z2O5TAT5QMPI2VJWZYVGNJ) (stellar-accounts v0.8.0 `c514d35e…`, weighted policy `CDBYLFLUNPAYGE3AHZSMB4TFWECFCCHX6CJFMFO6HRPKK2W5PFU2LCKE`, ML-DSA verifier `CANJ3PIMAOBUEIJRQN7FZ2MHUISKQH7PDXHU4L5HLRMK6HSUSFTB6J43`) |
+| Previous owner (2 of 3 Ed25519, retired) | `CBVN5F5P2UJRDKYQPD4XFLWEXTS6CWAMALOBV34FTOVVJ72NWTUHI4PF` |
 | Deployer (former owner, now powerless over the fleet) | `GACWTGJYXWMQ243ZKKOBWCKPZ427WCLMI2NJ563S7NSMBPLUF5VYBRVO` |
 | Breach-drill fleet (separate, frozen) | tripwire `CDWENXJZ75DWS57MY7GTLP5BSZKRDENJFVYMSUM5YV6UZJICH254DVE2` |
 | Wasm hashes | `tripwire` `967c0114…dc59`, `pool_v1` `5d7e6e3c…f6e5`, `pool_v2` `c93d304b…5d80`, `pool_frozen` `e9645af7…d886` |
@@ -447,12 +455,12 @@ cd web && cp .env.example .env && bun install && bun run dev
 ### Checks
 
 ```sh
-bun run test       # contracts (49), backend (216), web (18)
+bun run test       # contracts (49), backend (217), web (18)
 bun run verify     # every on-chain claim, public RPC only
 bun run reproduce  # SEP-58: rebuild in the pinned image, compare with the deployed hashes
 ```
 
-283 pass, 0 fail on 2026-12-25.
+284 pass, 0 fail on 2026-12-25.
 
 ### Redeploying (optional)
 
@@ -503,14 +511,14 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | 2 | All pools share one executable | `curl -s $API/v1/fleet \| jq -c '.pools[].executable.type'` | `"externalRef"` three times |
 | 3 | The fleet is armed and identical | `curl -s $API/v1/status \| jq -c '{state: .status.state, identical}'` | `{"state":"armed","identical":true}` |
 | 4 | The claim paid and froze in one transaction | open tx [`55f7013d…`](https://stellar.expert/explorer/testnet/tx/55f7013d14b39c36a618050e28e54618ddd7c9935027723a4a7925d846df961a) | one `invoke_host_function`, successful |
-| 5 | Tests pass | `bun run test` | 49 contract, 216 backend, 18 web |
+| 5 | Tests pass | `bun run test` | 49 contract, 217 backend, 18 web |
 | 6 | The CLI plugin reads the fleet | `stellar decoy status` | `status "Armed"`, `fleet 3 pools on tag "decoy-pool"` |
 | 7 | The reference exploit builds | `stellar decoy scaffold my-exploit && cd my-exploit && stellar contract build` | 3,169 byte Wasm |
 | 8 | The live code is this repo's build and the Registry's latest | `curl -s $API/v1/verify \| jq .verified` | `true` |
 | 9 | The deployed Wasm rebuilds from this source (SEP-58, any host with Docker) | `bun run reproduce` | `ok` for tripwire, pool_v1, pool_v2, pool_frozen |
-| 10 | SDF's verifier agrees, reading only the chain | `stellar contract verify --id CBGOWWSZ3M2U3ZNZPT54IT6R4GBEJS76NRH5VY4R5KZHFXAIB2AUJNHB --network testnet --source-uri proofs/source/decoy-contracts-1fded831f048.tar.gz` | `Verified: 21377 bytes, sha256=967c0114…` |
+| 10 | SDF's verifier agrees, reading only the chain | `stellar contract verify --id CBGOWWSZ3M2U3ZNZPT54IT6R4GBEJS76NRH5VY4R5KZHFXAIB2AUJNHB --network testnet --source-uri proofs/source/decoy-contracts-1fded831f048.tar.gz` | `Verified: 21377 bytes, sha256=967c0114…`; the same with `--wasm-hash` for the live pool code `c93d304b…` (9,591 bytes) and the frozen build `e9645af7…` (7,592 bytes) |
 | 11 | The bounty can go straight to an exchange deposit address | `bun run verify` | `bounty paid to M address (claim_to, CAP-84)  to_muxed_id 2026` |
-| 12 | No single key can patch the fleet | `curl -s $API/v1/verify \| jq -c '.checks[] \| select(.id=="owner-multisig") \| .ok'` | `true` (2 of 3 governors; one alone gets `#3202`) |
+| 12 | No single key, and no Ed25519 quorum, can patch the fleet | `curl -s $API/v1/verify \| jq -c '.checks[] \| select(.id=="owner-multisig") \| .ok'` | `true` (ML-DSA-65 plus 2 of 3 Ed25519; three Ed25519 alone get `#3213`) |
 
 ## What it costs
 
@@ -533,7 +541,7 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | Pools | A minimal constant-product AMM written for this project, not an existing protocol. `pool_v1` has a planted bug so the demo exploit has something to break. |
 | The exploit | The reference exploit in [`contracts/exploit-demo`](contracts/exploit-demo/src/lib.rs#L44) breaks the planted bug. |
 | Stellar Registry | A real testnet subregistry, unverified and upgradeable by one key. |
-| Owner | A 2-of-3 OpenZeppelin smart account with three testnet Ed25519 keys held by one person for the demo. Production would give each key to a different holder. |
+| Owner | An OpenZeppelin smart account needing ML-DSA-65 plus 2 of 3 Ed25519. All four testnet keys are held by one person for the demo; production would give each to a different holder. The ML-DSA verifier is [Manatee Wallet's](https://github.com/lightsail-network/manatee-wallet/tree/main/contracts/mldsa-verifier) (MIT, unaudited, reviewed here: stateless, no admin, Wasm `041be009…`). |
 | Front-running | Copying a deployed exploit or its Wasm is refused. A copier who rewrites the Wasm bytes and wins the apply order inside one ledger can still race. |
 | Security review | An AI security review during the hackathon, not a third-party audit. |
 | Web and API | Run locally; not hosted. |
@@ -601,10 +609,10 @@ An AI security review found 2 High, 2 Medium, 1 Low and several informational fi
 
 | Criterion | How Decoy meets it |
 |---|---|
-| Working product (30) | One command runs the API and web against a live testnet deployment; `bun run verify` checks every on-chain claim with no key; 283 tests pass. |
+| Working product (30) | One command runs the API and web against a live testnet deployment; `bun run verify` checks every on-chain claim with no key; 284 tests pass. |
 | Innovation (25) | The CAP-85 tag is used as a kill switch: the transaction that proves an exploit also pays for it and stops every copy of the code. Commit and reveal stops copied claims. Fleet upgrades alone are not new in this hackathon; Decoy builds on them. |
 | Market fit (25) | For Soroban protocols that run many copies of one contract (pools, vaults, smart accounts) and for whitehats who want payment without negotiation. Hunters get a CLI plugin and a browser flow. |
-| Code quality (20) | 49 contract tests, 216 backend tests, 18 web tests, clippy with warnings denied, and a STRIDE threat model (see [Security](#security)). |
+| Code quality (20) | 49 contract tests, 217 backend tests, 18 web tests, clippy with warnings denied, and a STRIDE threat model (see [Security](#security)). |
 
 ### 2026 features used
 
@@ -613,7 +621,8 @@ An AI security review found 2 High, 2 Medium, 1 Low and several informational fi
 | P28 shared executables (CAP-85) | The fleet, the freeze and the patch |
 | Stellar Registry | The patch gate |
 | SEP-58 reproducible builds and the SDF `contract verify` plugin | Every deployed Wasm; `bun run build:release`, `bun run reproduce` |
-| OpenZeppelin smart accounts (stellar-accounts v0.8.0, Smart Account Kit) | The tripwire's owner is a 2-of-3 account; `bun run govern` |
+| OpenZeppelin smart accounts (stellar-accounts v0.8.0, Smart Account Kit) | The tripwire's owner; `bun run govern`, `bun run govern:pq` |
+| ML-DSA post-quantum signatures (CAP-87, Protocol 30) | The owner's quorum requires an ML-DSA-65 signer |
 | Muxed addresses (CAP-84, Protocol 30) | `claim_to` pays the bounty to any G, M, C or W address; the demo claim paid an `M` address |
 | Stellar CLI plugins | `stellar decoy` |
 | Albedo, xBull, MetaMask and more | Stellar Wallets Kit in the web |

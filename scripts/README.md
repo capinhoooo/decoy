@@ -36,11 +36,12 @@ Run from the repo root.
 | `bun run build:release` | SEP-58 release build of the four deployed contracts in the pinned stellar-cli image; `deploy` refuses anything else | [`src/release.ts`](src/release.ts) |
 | `bun run reproduce` | Rebuilds the deployed contracts from the SEP-58 source archive in the same image and compares each hash with `proofs/testnet.json`. No key; needs Docker | [`src/reproduce.ts`](src/reproduce.ts) |
 | `bun run keeper` | Watches the fleet and calls `trip_breach` or `poke`; permissionless | [`src/keeper.ts`](src/keeper.ts) |
-| `bun run keepalive` | One `bump` of the tag, code and every pool | [`src/keepalive.ts`](src/keepalive.ts) |
+| `bun run keepalive` | One `bump` of the tag, code and every pool, then a 30-day TTL extension of the owner account, its policy, its verifiers and their code (none of which the tripwire's `bump` reaches) | [`src/keepalive.ts`](src/keepalive.ts) |
 | `bun run deploy` | Uploads the Wasm, deploys the tripwire and the fleet, funds the bounty, seeds and pokes the pools | [`src/deploy.ts`](src/deploy.ts) |
 | `bun run demo` | Builds, deploys, then plays the story: greedy exploit refused, front-runner refused, claim pays and freezes, LP withdraws, early and unpublished patches refused, then patch | [`src/demo.ts`](src/demo.ts), [`src/patch.ts`](src/patch.ts) |
 | `bun run patch` | Publishes `pool-v2` in the Registry, waits out the timelock, applies, rotates a fresh decoy, refunds the bounty, re-arms | [`src/patch.ts`](src/patch.ts) |
 | `bun run govern` | Hands the tripwire to a 2-of-3 OpenZeppelin smart account (stellar-accounts v0.8.0, already on testnet), then proves one governor is refused and two can propose and cancel a patch. Later owner calls in `patch` sign through it | [`src/govern.ts`](src/govern.ts), [`src/lib/owner.ts`](src/lib/owner.ts) |
+| `bun run govern:pq` | Hands ownership from that 2-of-3 account to a hybrid one: ML-DSA-65 (weight 2, Manatee Wallet's reviewed verifier) plus three Ed25519 (weight 1), threshold 4. Proves three Ed25519 keys alone, ML-DSA with one Ed25519, and a forged ML-DSA signature are refused | [`src/govern-pq.ts`](src/govern-pq.ts) |
 
 ## verify
 
