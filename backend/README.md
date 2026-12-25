@@ -11,7 +11,7 @@ Bun, Fastify 5 and Prisma 7 on Postgres. Every write it makes (`poke`, `trip_bre
 ![runtime](https://img.shields.io/badge/runtime-Bun%201.4.4-0B2A3D)
 ![api](https://img.shields.io/badge/Fastify-5.12.10-1E7EA0)
 ![db](https://img.shields.io/badge/Prisma-7.10.1-1E7EA0)
-![tests](https://img.shields.io/badge/tests-217%20passing-4DB6D6)
+![tests](https://img.shields.io/badge/tests-227%20passing-4DB6D6)
 
 [Root README](../README.md)
 
@@ -37,7 +37,7 @@ Bun, Fastify 5 and Prisma 7 on Postgres. Every write it makes (`poke`, `trip_bre
 | REST API on `:3700` | on request | [`src/routes/v1.ts`](src/routes/v1.ts), [`src/routes/health.ts`](src/routes/health.ts) |
 | Keeper: breach check, `trip_breach`, `poke` | every `POKE_INTERVAL_SEC`, default 300 s | [`src/workers/keeper.ts`](src/workers/keeper.ts#L38) |
 | Events indexer | every `EVENTS_INTERVAL_SEC`, default 10 s | [`src/workers/events.ts`](src/workers/events.ts) |
-| Keepalive: `bump` | ticks every 15 min; bumps every `KEEPALIVE_INTERVAL_SEC` (6 h), or early, at most hourly, when any entry has under 1 day | [`src/workers/keepalive.ts`](src/workers/keepalive.ts#L24) |
+| Keepalive: `bump`, then owner dependencies | ticks every 15 min; bumps every `KEEPALIVE_INTERVAL_SEC` (6 h), or early, at most hourly, when any entry has under 1 day. Each tick also reads the owner's smart account, policy and verifiers (from `governance` in the proofs file) and extends them and their code to 30 days when any has under 7 | [`src/workers/keepalive.ts`](src/workers/keepalive.ts#L30) |
 | Alert rules and webhook sink | on every indexed event and TTL read | [`src/alerts/rules.ts`](src/alerts/rules.ts), [`src/alerts/sink.ts`](src/alerts/sink.ts) |
 
 ## API
@@ -72,7 +72,9 @@ Pages `getEvents` for the tripwire and every pool. `getEvents` takes at most 5 f
 
 ### Keepalive
 
-[`shouldBump`](src/workers/keepalive.ts#L24) bumps on schedule, or early when any entry is within a day of expiry. Testnet rent was spiked in December 2026, so the contracts extend only to 7 days at a time and this worker is load-bearing.
+[`shouldBump`](src/workers/keepalive.ts#L30) bumps on schedule, or early when any entry is within a day of expiry. Testnet rent was spiked in December 2026, so the contracts extend only to 7 days at a time and this worker is load-bearing.
+
+`bump()` does not reach the tripwire's owner: an OpenZeppelin smart account, its weighted policy and two verifiers, none of them ours. [`governance-ttl.ts`](src/lib/stellar/governance-ttl.ts) reads their instances and code and, under 7 days, sends one permissionless `ExtendFootprintTTL` to 30 days ([`Soroban.extendTtl`](src/lib/stellar/soroban.ts)). An archived one logs `GOVERNANCE_ARCHIVED`; a failed extension logs `GOVERNANCE_KEEPALIVE_FAILED`. On 2026-12-25 the weighted policy had 0.6 days left before this existed.
 
 ## Alerts
 
@@ -137,7 +139,7 @@ bun run typecheck
 bun run lint
 ```
 
-217 pass across 14 files in [`test/`](test): routes, config, deployment loading, events paging, alerts and the webhook signature, fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
+227 pass across 15 files in [`test/`](test): routes, config, deployment loading, events paging, alerts and the webhook signature, fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
 
 ## Layout
 
