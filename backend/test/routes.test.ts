@@ -219,6 +219,39 @@ describe('GET /v1/events', () => {
   });
 });
 
+describe('GET /v1/verify', () => {
+  test('reports not deployed', async () => {
+    ({ app } = await makeApp());
+    const res = await app.inject({ method: 'GET', url: '/v1/verify' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ deployed: false, status: 'not deployed' });
+  });
+
+  test('returns the checks as the chain computed them', async () => {
+    const chain = new FakeChain();
+    chain.verifyView = {
+      tripwire: TRIPWIRE,
+      latestLedger: 9,
+      verified: false,
+      checks: [
+        { id: 'tag-published', label: 'x', ok: false, expected: 'a'.repeat(64), actual: 'none' },
+      ],
+    };
+    ({ app } = await makeApp({ chain }));
+    const res = await app.inject({ method: 'GET', url: '/v1/verify' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual(chain.verifyView);
+  });
+
+  test('RPC failure keeps its fixed public message', async () => {
+    const chain = new FakeChain();
+    chain.failWith = upstreamFailed();
+    ({ app } = await makeApp({ chain }));
+    const res = await app.inject({ method: 'GET', url: '/v1/verify' });
+    expect(res.statusCode).toBe(502);
+  });
+});
+
 describe('GET /v1/proofs', () => {
   test('404 when the proofs file is absent', async () => {
     ({ app } = await makeApp());

@@ -13,6 +13,7 @@ import type {
   NotDeployedView,
   StatusView,
 } from '../src/services/chain.ts';
+import type { VerifyView } from '../src/services/verify.ts';
 import type {
   AlertQuery,
   AlertReader,
@@ -46,6 +47,7 @@ export class FakeDeployments implements DeploymentSource {
 export class FakeChain implements ChainReader {
   statusView: StatusView | NotDeployedView = { deployed: false, status: 'not deployed' };
   fleetView: FleetView | NotDeployedView = { deployed: false, status: 'not deployed' };
+  verifyView: VerifyView | NotDeployedView = { deployed: false, status: 'not deployed' };
   commitmentCalls: [string, string, string][] = [];
   failWith: Error | null = null;
 
@@ -56,6 +58,10 @@ export class FakeChain implements ChainReader {
   async fleet() {
     if (this.failWith) throw this.failWith;
     return this.fleetView;
+  }
+  async verify() {
+    if (this.failWith) throw this.failWith;
+    return this.verifyView;
   }
   async commitment(hunter: string, exploit: string, salt: string): Promise<CommitmentView> {
     if (this.failWith) throw this.failWith;

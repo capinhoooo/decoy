@@ -16,6 +16,15 @@ import {
   type TripwireConfig,
 } from '../lib/stellar/tripwire.ts';
 import { ttlReport, type TtlReport } from '../lib/stellar/ttl.ts';
+import { Address, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
+import { contractMeta, type ContractMeta } from '../lib/stellar/wasm-meta.ts';
+import {
+  sourceGovernance,
+  sourceHashes,
+  sourceRelease,
+  verifyChecks,
+  type VerifyView,
+} from './verify.ts';
 
 export interface NotDeployedView {
   deployed: false;
@@ -98,6 +107,7 @@ export interface ChainReader {
   status(): Promise<StatusView | NotDeployedView>;
   fleet(): Promise<FleetView | NotDeployedView>;
   commitment(hunter: string, exploit: string, saltHex: string): Promise<CommitmentView>;
+  verify(): Promise<VerifyView | NotDeployedView>;
 }
 
 const NOT_DEPLOYED: NotDeployedView = { deployed: false, status: 'not deployed' };
@@ -342,5 +352,111 @@ export class StellarChain implements ChainReader {
         }),
       ),
     );
+  }
+
+  /** Live chain state against the Stellar Registry and this repo's build hashes. */
+  async verify(): Promise<VerifyView | NotDeployedView> {
+    const d = this.deployments.current();
+    if (!d) return NOT_DEPLOYED;
+    return this.deadline(
+      this.cache.get(`verify:${d.tripwireId}`, () =>
+        this.guard('verify', async () => {
+          const tw = this.tripwire(d.tripwireId);
+          const proofs = this.deployments.proofs();
+          const governance = sourceGovernance(proofs);
+          const [config, status, tagHash, pools, sentinel, latestLedger, owner] = await Promise.all(
+            [
+              tw.config(),
+              tw.status(),
+              tw.tagHash(),
+              tw.fleet(),
+              tw.sentinel(),
+              this.soroban.latestLedger(),
+              tw.owner(),
+            ],
+          );
+          const ownerContract = owner?.startsWith('C') ? [owner] : [];
+          const [instances, registryLatest, ownerThreshold] = await Promise.all([
+            this.soroban.instances([d.tripwireId, sentinel, ...pools, ...ownerContract]),
+            this.registryLatest(config.registry, config.registryName),
+            governance ? this.threshold(governance.thresholdPolicy, governance.account) : null,
+          ]);
+          const twExe = instances.get(d.tripwireId)?.executable ?? null;
+          const [tripwireMeta, tagMeta] = await Promise.all([
+            this.wasmMeta(twExe?.type === 'wasm' ? twExe.hash : null),
+            this.wasmMeta(tagHash),
+          ]);
+          return verifyChecks({
+            tripwire: d.tripwireId,
+            latestLedger,
+            status,
+            config,
+            tagHash,
+            tripwireExe: twExe,
+            sentinelExe: instances.get(sentinel)?.executable ?? null,
+            pools: pools.map((address) => ({
+              address,
+              exe: instances.get(address)?.executable ?? null,
+            })),
+            registryLatest,
+            source: sourceHashes(proofs),
+            release: sourceRelease(proofs),
+            tripwireMeta,
+            tagMeta,
+            governance,
+            owner,
+            ownerExe: owner ? (instances.get(owner)?.executable ?? null) : null,
+            ownerThreshold,
+          });
+        }),
+      ),
+    );
+  }
+
+  /** OpenZeppelin threshold policy `get_threshold(0, account)` for the default rule; null on a contract error. */
+  private async threshold(policy: string, account: string): Promise<number | null> {
+    try {
+      const ret = await this.soroban.simulate(
+        policy,
+        'get_threshold',
+        [nativeToScVal(0, { type: 'u32' }), nativeToScVal(Address.fromString(account))],
+        {},
+      );
+      return Number(scValToNative(ret));
+    } catch (err) {
+      if (!(err instanceof ContractCallError)) throw err;
+      this.log.warn({ err, policy, account }, 'threshold read failed');
+      return null;
+    }
+  }
+
+  /** contractmetav0 of an uploaded Wasm; null when the code is missing or unparsable. */
+  private async wasmMeta(hash: string | null): Promise<ContractMeta | null> {
+    if (!hash) return null;
+    const code = await this.soroban.code(hash);
+    if (!code) return null;
+    try {
+      return contractMeta(code);
+    } catch (err) {
+      this.log.warn({ err, hash }, 'contract meta unreadable');
+      return null;
+    }
+  }
+
+  /** Registry `fetch_hash(name, None)`; an unpublished name reads as null, like the tripwire's gate. */
+  private async registryLatest(registry: string, name: string): Promise<string | null> {
+    try {
+      const ret = await this.soroban.simulate(
+        registry,
+        'fetch_hash',
+        [nativeToScVal(name, { type: 'string' }), xdr.ScVal.scvVoid()],
+        {},
+      );
+      return Buffer.from(scValToNative(ret) as Uint8Array).toString('hex');
+    } catch (err) {
+      if (!(err instanceof ContractCallError)) throw err;
+      this.log.warn({ err, registry, name }, 'registry fetch_hash failed');
+      return null;
+    }
   }
 }

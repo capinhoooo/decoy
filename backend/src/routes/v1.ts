@@ -154,6 +154,11 @@ export const v1Routes: FastifyPluginAsync<Opts> = async (app, { chain, events, a
     return { tripwire: TRIP_ERRORS, pool: POOL_ERRORS };
   });
 
+  app.get('/verify', async (_request, reply) => {
+    reply.header('cache-control', 'public, max-age=5');
+    return chain.verify();
+  });
+
   app.get('/proofs', async (_request, reply) => {
     const proofs = deployments.proofs();
     if (!proofs) {

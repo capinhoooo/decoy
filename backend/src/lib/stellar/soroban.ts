@@ -107,7 +107,9 @@ export function signAssembled(
   wire.v1.tx.fee = 0;
   wire.v1.tx.ext.sorobanData.resourceFee = resourceFee;
   const inner = new Transaction(
-    xdr.TransactionEnvelope.fromXdrObject(wire as unknown as Parameters<typeof xdr.TransactionEnvelope.fromXdrObject>[0]),
+    xdr.TransactionEnvelope.fromXdrObject(
+      wire as unknown as Parameters<typeof xdr.TransactionEnvelope.fromXdrObject>[0],
+    ),
     passphrase,
   );
   inner.sign(signer);
@@ -167,7 +169,12 @@ export class Soroban implements FundingChain {
   }
 
   /** Simulates, signs, sends and waits for a write. Calls are serialized per process. */
-  submit(signer: TxSigner, contractId: string, method: string, args: xdr.ScVal[]): Promise<Submitted> {
+  submit(
+    signer: TxSigner,
+    contractId: string,
+    method: string,
+    args: xdr.ScVal[],
+  ): Promise<Submitted> {
     const run = this.writeChain.then(() => this.submitNow(signer, contractId, method, args));
     this.writeChain = run.catch(() => undefined);
     return run;
@@ -195,7 +202,10 @@ export class Soroban implements FundingChain {
     const raw = this.build(new Account(pk, seq), contractId, method, args);
     const { tx, feeStroops, feeBumped } = signAssembled(raw, sim, kp, this.passphrase);
     if (feeBumped) {
-      this.log.warn({ method, feeStroops: feeStroops.toString() }, 'fee exceeds uint32, sending as a fee bump');
+      this.log.warn(
+        { method, feeStroops: feeStroops.toString() },
+        'fee exceeds uint32, sending as a fee bump',
+      );
     }
 
     let sent = await withRetry(() => this.server.sendTransaction(tx));
@@ -220,7 +230,12 @@ export class Soroban implements FundingChain {
     if (res.status === rpc.Api.GetTransactionStatus.FAILED) {
       throw contractCallError(method, `tx ${sent.hash} failed`, res);
     }
-    const out = { hash: sent.hash, ledger: res.ledger, feeStroops: feeStroops.toString(), feeBumped };
+    const out = {
+      hash: sent.hash,
+      ledger: res.ledger,
+      feeStroops: feeStroops.toString(),
+      feeBumped,
+    };
     this.log.info({ method, contractId, ...out }, 'tx confirmed');
     return out;
   }
@@ -270,6 +285,16 @@ export class Soroban implements FundingChain {
     return hex(await withRetry(() => this.server.getExternalRefWasmHash(ref)));
   }
 
+  /** Wasm bytes of an uploaded code entry, or null if absent or archived. */
+  async code(hashHex: string): Promise<Uint8Array | null> {
+    const key = xdr.LedgerKey.contractCode(
+      new xdr.LedgerKeyContractCode({ hash: Buffer.from(hashHex, 'hex') }),
+    );
+    const res = await withRetry(() => this.server.getLedgerEntries(key));
+    const e = res.entries[0];
+    return e && e.val.type === 'contractCode' ? e.val.contractCode.code : null;
+  }
+
   /** Raw ledger entry read, used for TTL reports. */
   entries(keys: xdr.LedgerKey[]): Promise<rpc.Api.GetLedgerEntriesResponse> {
     return withRetry(() => this.server.getLedgerEntries(...keys));
@@ -296,7 +321,10 @@ export class Soroban implements FundingChain {
   /** Merges `donor` (a fresh friendbot account) into `destination`, moving its whole balance. */
   async mergeInto(donor: Keypair, destination: string): Promise<void> {
     const account = await withRetry(() => this.server.getAccount(donor.publicKey()));
-    const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: this.passphrase })
+    const tx = new TransactionBuilder(account, {
+      fee: BASE_FEE,
+      networkPassphrase: this.passphrase,
+    })
       .addOperation(Operation.accountMerge({ destination }))
       .setTimeout(TX_TIMEOUT_SEC)
       .build();
