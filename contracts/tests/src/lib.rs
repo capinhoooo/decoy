@@ -7,6 +7,7 @@ extern crate std;
 mod admin;
 mod claim;
 mod fleet;
+mod fleet_props;
 mod generic;
 mod invariant;
 mod patch;

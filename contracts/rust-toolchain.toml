@@ -1,5 +1,6 @@
-# The rustc version is embedded in the wasm, so it is pinned for reproducible hashes.
+# Release builds run in the pinned stellar-cli image with its rustc (SEP-58, scripts/src/release.ts).
+# Local builds and tests use the same version.
 [toolchain]
-channel = "1.93.1"
+channel = "1.100.1"
 targets = ["wasm32v1-none"]
 components = ["rustfmt", "clippy"]

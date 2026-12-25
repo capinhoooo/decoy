@@ -13,8 +13,8 @@ use pool_core::{fell, Health};
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contractmeta, contracttype,
     panic_with_error, symbol_short, token, vec, xdr::ToXdr, Address, Bytes, BytesN,
-    ContractExecutable, ContractExecutableRef, Env, Executable, IntoVal, String, Symbol, Val, Vec,
-    U256,
+    ContractExecutable, ContractExecutableRef, Env, Executable, IntoVal, MuxedAddress, String,
+    Symbol, Val, Vec, U256,
 };
 
 contractmeta!(
@@ -150,6 +150,9 @@ pub struct Claimed {
     pub exploit: Address,
     pub decoy: Address,
     pub bounty: i128,
+    /// Where the bounty went, and its muxed id when paid to an M or W address (CAP-84).
+    pub paid_to: Address,
+    pub paid_to_id: Option<u64>,
 }
 
 #[contractevent]
@@ -217,6 +220,84 @@ fn fleet_of(env: &Env) -> Vec<Address> {
 
 fn status_of(env: &Env) -> Status {
     env.storage().instance().get(&Key::Status).expect("status")
+}
+
+/// The claim checks shared by `claim` and `claim_to`.
+fn settle(env: &Env, hunter: Address, exploit: Address, salt: BytesN<32>, to: MuxedAddress) {
+    hunter.require_auth();
+    require_armed(env);
+    let c = commitment(env, &hunter, &exploit, &salt);
+    let key = Key::Commit(c.clone());
+    let at: u32 = match env.storage().temporary().get(&key) {
+        Some(l) => l,
+        None => panic_with_error!(env, TripError::NoCommit),
+    };
+    if env.ledger().sequence() < at + REVEAL_DELAY {
+        panic_with_error!(env, TripError::CommitTooFresh);
+    }
+    let wasm = match exploit.executable() {
+        Some(Executable::Wasm(h)) => h,
+        _ => panic_with_error!(env, TripError::NotWasmExploit),
+    };
+    let first = Key::FirstFor(wasm);
+    if env.storage().temporary().get::<_, Address>(&first) != Some(hunter.clone()) {
+        panic_with_error!(env, TripError::NotFirstCommit);
+    }
+    let cfg = config(env);
+    let me = env.current_contract_address();
+    let bt = token::Client::new(env, &cfg.bounty_token);
+    if bt.balance(&me) < cfg.bounty {
+        panic_with_error!(env, TripError::BountyUnfunded);
+    }
+    if !identical(env) {
+        panic_with_error!(env, TripError::NotIdentical);
+    }
+    let fleet = fleet_of(env);
+    let decoy = match fleet.get(0) {
+        Some(d) => d,
+        None => panic_with_error!(env, TripError::EmptyFleet),
+    };
+    let mut pre: Vec<Health> = Vec::new(env);
+    for (i, p) in fleet.iter().enumerate() {
+        let now = health_of(env, &p);
+        if i > 0 && fell(&now, &ckpt(env, &p)) {
+            panic_with_error!(env, TripError::ProductionAlreadyBreached);
+        }
+        pre.push_back(now);
+    }
+
+    // The host forbids re-entry, so the exploit cannot call back into tripwire.
+    env.invoke_contract::<()>(
+        &exploit,
+        &symbol_short!("run"),
+        vec![env, decoy.into_val(env)],
+    );
+
+    for (i, p) in fleet.iter().enumerate() {
+        let before = pre.get(i as u32).expect("snapshot");
+        let hit = fell(&health_of(env, &p), &before);
+        if i == 0 && !hit {
+            panic_with_error!(env, TripError::NotBreached);
+        }
+        if i > 0 && hit {
+            panic_with_error!(env, TripError::GreedyExploit);
+        }
+    }
+
+    env.storage().temporary().remove(&key);
+    env.storage().temporary().remove(&first);
+    freeze(env, Reason::Claimed(hunter.clone()));
+    bt.transfer(&me, &to, &cfg.bounty);
+    extend_instance(env);
+    Claimed {
+        hunter,
+        exploit,
+        decoy,
+        bounty: cfg.bounty,
+        paid_to: to.address(),
+        paid_to_id: to.id(),
+    }
+    .publish(env);
 }
 
 fn ttl_window(env: &Env) -> (u32, u32) {
@@ -483,78 +564,21 @@ impl Tripwire {
     /// Step 2. Runs `exploit.run(decoy)`. Pays the bounty and freezes the fleet only
     /// if the decoy's invariant breaks and every production pool's holds.
     pub fn claim(env: Env, hunter: Address, exploit: Address, salt: BytesN<32>) {
-        hunter.require_auth();
-        require_armed(&env);
-        let c = commitment(&env, &hunter, &exploit, &salt);
-        let key = Key::Commit(c.clone());
-        let at: u32 = match env.storage().temporary().get(&key) {
-            Some(l) => l,
-            None => panic_with_error!(&env, TripError::NoCommit),
-        };
-        if env.ledger().sequence() < at + REVEAL_DELAY {
-            panic_with_error!(&env, TripError::CommitTooFresh);
-        }
-        let wasm = match exploit.executable() {
-            Some(Executable::Wasm(h)) => h,
-            _ => panic_with_error!(&env, TripError::NotWasmExploit),
-        };
-        let first = Key::FirstFor(wasm);
-        if env.storage().temporary().get::<_, Address>(&first) != Some(hunter.clone()) {
-            panic_with_error!(&env, TripError::NotFirstCommit);
-        }
-        let cfg = config(&env);
-        let me = env.current_contract_address();
-        let bt = token::Client::new(&env, &cfg.bounty_token);
-        if bt.balance(&me) < cfg.bounty {
-            panic_with_error!(&env, TripError::BountyUnfunded);
-        }
-        if !identical(&env) {
-            panic_with_error!(&env, TripError::NotIdentical);
-        }
-        let fleet = fleet_of(&env);
-        let decoy = match fleet.get(0) {
-            Some(d) => d,
-            None => panic_with_error!(&env, TripError::EmptyFleet),
-        };
-        let mut pre: Vec<Health> = Vec::new(&env);
-        for (i, p) in fleet.iter().enumerate() {
-            let now = health_of(&env, &p);
-            if i > 0 && fell(&now, &ckpt(&env, &p)) {
-                panic_with_error!(&env, TripError::ProductionAlreadyBreached);
-            }
-            pre.push_back(now);
-        }
+        let to = MuxedAddress::from(hunter.clone());
+        settle(&env, hunter, exploit, salt, to);
+    }
 
-        // The host forbids re-entry, so the exploit cannot call back into tripwire.
-        env.invoke_contract::<()>(
-            &exploit,
-            &symbol_short!("run"),
-            vec![&env, decoy.into_val(&env)],
-        );
-
-        for (i, p) in fleet.iter().enumerate() {
-            let before = pre.get(i as u32).expect("snapshot");
-            let hit = fell(&health_of(&env, &p), &before);
-            if i == 0 && !hit {
-                panic_with_error!(&env, TripError::NotBreached);
-            }
-            if i > 0 && hit {
-                panic_with_error!(&env, TripError::GreedyExploit);
-            }
-        }
-
-        env.storage().temporary().remove(&key);
-        env.storage().temporary().remove(&first);
-        freeze(&env, Reason::Claimed(hunter.clone()));
-        bt.transfer(&me, &hunter, &cfg.bounty);
-        extend_instance(&env);
-        Claimed {
-            hunter,
-            exploit,
-            decoy,
-            bounty: cfg.bounty,
-        }
-        .publish(&env);
+    /// `claim`, paying the bounty to `to`: any G, M, C or W address (CAP-84), such as
+    /// an exchange deposit address. `to` is covered by the hunter's signature, so a
+    /// front-runner cannot redirect it, and it is not part of the commitment.
+    pub fn claim_to(
+        env: Env,
+        hunter: Address,
+        exploit: Address,
+        salt: BytesN<32>,
+        to: MuxedAddress,
+    ) {
+        settle(&env, hunter, exploit, salt, to);
     }
 
     /// Permissionless. Freezes the fleet if `pool` sits below its checkpoint.

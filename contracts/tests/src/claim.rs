@@ -1,7 +1,10 @@
 //! claim: the hack is the off switch.
 
 use crate::*;
-use soroban_sdk::{testutils::Events as _, Event};
+use soroban_sdk::{
+    testutils::{Events as _, MuxedAddress as _},
+    Event, MuxedAddress,
+};
 
 #[test]
 fn claim_pays_hunter_and_freezes_whole_fleet_in_one_call() {
@@ -26,6 +29,8 @@ fn claim_pays_hunter_and_freezes_whole_fleet_in_one_call() {
             exploit: ex.clone(),
             decoy: fx.fleet[0].clone(),
             bounty: BOUNTY,
+            paid_to: hunter.clone(),
+            paid_to_id: None,
         };
         assert!(events.events().contains(&frozen.to_xdr(&fx.env, &fx.tw)));
         assert!(events.events().contains(&claimed.to_xdr(&fx.env, &fx.tw)));
@@ -393,4 +398,70 @@ fn rejects_exploit_that_is_not_a_wasm_contract() {
         fx.twc().try_claim(&hunter, &sac, &salt),
         trip_err(tripwire::TripError::NotWasmExploit)
     );
+}
+
+fn claim_to(
+    fx: &Fx,
+    hunter: &Address,
+    ex: &Address,
+    signed: &MuxedAddress,
+    sent: &MuxedAddress,
+) -> TryRes<()> {
+    let salt = BytesN::from_array(&fx.env, &[9u8; 32]);
+    fx.commit_for(hunter, ex, &salt);
+    fx.advance(1, 5);
+    fx.env.set_auths(&[]);
+    fx.env.mock_auths(&[MockAuth {
+        address: hunter,
+        invoke: &MockAuthInvoke {
+            contract: &fx.tw,
+            fn_name: "claim_to",
+            args: (hunter, ex, &salt, signed).into_val(&fx.env),
+            sub_invokes: &[],
+        },
+    }]);
+    fx.twc().try_claim_to(hunter, ex, &salt, sent)
+}
+
+#[test]
+fn claim_to_pays_a_muxed_contract_address_and_freezes() {
+    let fx = setup(3, Live::V1);
+    let hunter = Address::generate(&fx.env);
+    let ex = fx.funded_exploit();
+    // An exchange's deposit address for this hunter: a contract plus a muxed id (a W address).
+    let exchange = Address::generate(&fx.env);
+    let to = MuxedAddress::new(&exchange, 7);
+
+    assert_eq!(claim_to(&fx, &hunter, &ex, &to, &to), Ok(Ok(())));
+
+    let claimed = tripwire::Claimed {
+        hunter: hunter.clone(),
+        exploit: ex.clone(),
+        decoy: fx.fleet[0].clone(),
+        bounty: BOUNTY,
+        paid_to: exchange.clone(),
+        paid_to_id: Some(7),
+    };
+    assert!(fx
+        .env
+        .events()
+        .all()
+        .events()
+        .contains(&claimed.to_xdr(&fx.env, &fx.tw)));
+    assert_eq!(fx.bal(&fx.bt, &exchange), BOUNTY);
+    assert_eq!(fx.bal(&fx.bt, &hunter), 0);
+    assert!(fx.versions().iter().all(|v| *v == 99));
+}
+
+#[test]
+fn rejects_claim_to_with_a_destination_the_hunter_did_not_sign() {
+    let fx = setup(3, Live::V1);
+    let hunter = Address::generate(&fx.env);
+    let ex = fx.funded_exploit();
+    let signed = MuxedAddress::new(Address::generate(&fx.env), 7);
+    let thief = MuxedAddress::new(Address::generate(&fx.env), 7);
+
+    assert!(claim_to(&fx, &hunter, &ex, &signed, &thief).is_err());
+    assert_eq!(fx.twc().status(), tripwire::Status::Armed);
+    assert_eq!(fx.bal(&fx.bt, &fx.tw), BOUNTY);
 }
