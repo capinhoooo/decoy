@@ -130,6 +130,8 @@ export interface Proofs {
   bounty: string
   patchDelaySecs: number
   admin: string
+  /** Set by `bun run govern`: the tripwire's owner is this smart account. */
+  governance?: { account: string; threshold: number; signers: Array<string> }
   transactions: Array<TxProof>
   demo: {
     ranAt: string
@@ -196,4 +198,20 @@ export interface Alert {
   ledger: number
   data: Record<string, unknown>
   createdAt: string
+}
+
+/** GET /v1/verify: live chain state against the Stellar Registry and this repo's build. */
+export interface VerifyCheck {
+  id: string
+  label: string
+  ok: boolean
+  expected: string
+  actual: string
+}
+
+export interface VerifyView {
+  tripwire: string
+  latestLedger: number
+  verified: boolean
+  checks: Array<VerifyCheck>
 }

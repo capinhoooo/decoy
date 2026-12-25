@@ -1,13 +1,13 @@
 {
  "network": "testnet",
  "rpcUrl": "https://soroban-testnet.stellar.org",
- "generatedAt": "2026-12-22T20:16:04.957Z",
+ "generatedAt": "2026-12-25T05:41:28.472Z",
  "contracts": {
-  "tripwire": "CB4NGLTP4TVJXNQDXFIWZT2BF4IAOFB4CPUNI2ZW2P64BUGBPYJTPOF6",
-  "decoy": "CDMA2A7XDNRHVLSOAGXWR4FAXSJY5KWXJOZCBIHM7BHXFQSRK3L4DATF",
+  "tripwire": "CBGOWWSZ3M2U3ZNZPT54IT6R4GBEJS76NRH5VY4R5KZHFXAIB2AUJNHB",
+  "decoy": "CAQNTQHJFCO2MSCVHN7OUB4ZHHX3FHHCKUHMLECCUXU3QMDBUIJHU2HJ",
   "production": [
-   "CAJEQ7ITDDSTU3Y2ACXSOLTT34SNSXCEB7EF7RNL7HQAUE4TARL5MQIU",
-   "CCDHTYM7WBNI7PYDLZU57COH5U3GEU6IDPMM77GV6VLYZBAWXE6Z4NUM"
+   "CDRGIWGXKD2LZJC53O24U4JA4P336KEURE7XIUM2PAYYZSYIOFZLBANX",
+   "CD6I2L5CH7GUHW3VQV64GXTO3RNXC5LH6HJZINOVEM3FYUY37XW24KDD"
   ],
   "tokens": {
    "DCA": "CAVIEUWIDW3FR4KH6OYSS7KAT4MLWV3AQI552WHZD5WSVWVXG4L2TMBT",
@@ -16,19 +16,25 @@
   },
   "registry": "CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S",
   "previousDecoys": [
-   "CBGC2VTWF7CHUQFK5NB4MHPF2RDJ3JDEMZW62EJLLWCNR7LUVRFDOGHZ"
+   "CB6RK23LRFB23RSH6NLQR63K72PD2V54FLFNXOPJOVWJ5YFPIS4FMRY2"
   ]
  },
  "tag": {
-  "owner": "CB4NGLTP4TVJXNQDXFIWZT2BF4IAOFB4CPUNI2ZW2P64BUGBPYJTPOF6",
+  "owner": "CBGOWWSZ3M2U3ZNZPT54IT6R4GBEJS76NRH5VY4R5KZHFXAIB2AUJNHB",
   "name": "decoy-pool"
  },
  "registryName": "decoy-pool",
  "wasm": {
-  "pool_v1": "be5112c0bbfb0c26b3478ae52be23f9274a2675a5571e274a7f45830ca6d0b5e",
-  "pool_frozen": "bd96a383ed4922614d8bc1c16d0c548d9c9431dccb566870636d0ee77f9f0373",
-  "tripwire": "d7eff680bcb42dced334fc789135c8c05bfed423ce10702e7ad5fd4eac7a254a",
-  "pool_v2": "3cc5c13f191b9b3ba19559282b9bf9dff2a701b068582a4648c781fb2ae2eb5d"
+  "pool_v1": "5d7e6e3c0929b473f9b92f26941f0634fe389b5227d1b0d08ecabd6d12cef6e5",
+  "pool_frozen": "e9645af7e66470819b321a1af67fa9b537f0867a62f493c060930716cd51d886",
+  "tripwire": "967c01146fe65614d1ec8f5201907669a62b8e4925d6e99cbd5e6f37d362dc59",
+  "pool_v2": "c93d304b7a363a51c70230b08ace25dc8ec22b24d6e597521630d31bc8765d80"
+ },
+ "release": {
+  "image": "docker.io/stellar/stellar-cli@sha256:33c46c03846bbf339ad3e9536e99001cbff208b0bf4254a1044c6093ace42a13",
+  "archive": "decoy-contracts-1fded831f048.tar.gz",
+  "sha256": "1fded831f0482af85efce26fa1e6f957c3312e1562b86884c59097332fe4b3b9",
+  "uri": "https://raw.githubusercontent.com/capinhoooo/decoy/main/proofs/source/decoy-contracts-1fded831f048.tar.gz"
  },
  "bounty": "1000000000",
  "patchDelaySecs": 120,
@@ -36,198 +42,191 @@
  "transactions": [
   {
    "label": "deploy tripwire",
-   "hash": "c1acc81728bc189c7ef08ae188f448e23a5b58d913491f0a54b1870bf3d327d4",
-   "ledger": 6389372,
-   "createdAt": "1797970517",
+   "hash": "844cb3c7d87ad161f9b6f83c8fdf0394d7184842be74ea48c50c6c369a472b67",
+   "ledger": 6430717,
+   "createdAt": "1798177244",
    "status": "SUCCESS"
   },
   {
    "label": "deploy_fleet",
-   "hash": "f3bbef133d2a5baacbd3462be7bd89811ad53318ae418d895f07cf377439ad32",
-   "ledger": 6389373,
-   "createdAt": "1797970522",
+   "hash": "51e8a5d64a50bff65925fa9608ba828597ebe984c1caba06c398adda978ccb76",
+   "ledger": 6430718,
+   "createdAt": "1798177249",
    "status": "SUCCESS"
   },
   {
    "label": "fund bounty",
-   "hash": "c2562416c72672470af509b147e44f98d94ea940ebafdf89dce566d35ceb6525",
-   "ledger": 6389374,
-   "createdAt": "1797970527",
+   "hash": "44c8058e649fc74be8cf6448c722927ac57a017f180372c0358b2fd2599b478a",
+   "ledger": 6430719,
+   "createdAt": "1798177254",
    "status": "SUCCESS"
   },
   {
    "label": "seed decoy",
-   "hash": "c46100809ca0f2c986880e91548c849bab3f4d7d03db9c437cdda87b4506e051",
-   "ledger": 6389375,
-   "createdAt": "1797970532",
+   "hash": "aad231456d2ab4932d7c74c023e23c6adcfa1b94f79f3f220277a9d6c657882f",
+   "ledger": 6430720,
+   "createdAt": "1798177259",
    "status": "SUCCESS"
   },
   {
    "label": "poke 0",
-   "hash": "3f85c484fdacbcf79480ed6dcbee2e3b91c841cce176856c935e14af3c423d60",
-   "ledger": 6389376,
-   "createdAt": "1797970537",
+   "hash": "fc10a826e9db9b5dd12a551d3b155d882570c980d33b98a4c044e46973ceff6e",
+   "ledger": 6430721,
+   "createdAt": "1798177264",
    "status": "SUCCESS"
   },
   {
    "label": "seed pool 1",
-   "hash": "0f0979970a4a301888c2d988b7aed55ff2618495af1e59f841c4b6bd7926f3f4",
-   "ledger": 6389377,
-   "createdAt": "1797970542",
+   "hash": "3a5424ba3213acdb6dabf01ccdba562431f3a4fcf251a66bf5f9d374b39a3222",
+   "ledger": 6430722,
+   "createdAt": "1798177269",
    "status": "SUCCESS"
   },
   {
    "label": "poke 1",
-   "hash": "fb59d4715f4f6dd034371de2a144e8a7e9e0fc92b632b7fa2614c2acbaa88231",
-   "ledger": 6389378,
-   "createdAt": "1797970547",
+   "hash": "ebac5f580675590b5acd2f713f9d38399277e7a5843efd274081c5d199e835d9",
+   "ledger": 6430723,
+   "createdAt": "1798177274",
    "status": "SUCCESS"
   },
   {
    "label": "seed pool 2",
-   "hash": "11505433c71c08df2271b992dc8655b433fedeb197e7b1ab5ea9bf99e2122255",
-   "ledger": 6389379,
-   "createdAt": "1797970552",
+   "hash": "71b248de2f3d9fc0a983c9d155c29c2374b445647c84c247d4354060cadf4124",
+   "ledger": 6430724,
+   "createdAt": "1798177279",
    "status": "SUCCESS"
   },
   {
    "label": "poke 2",
-   "hash": "1f154821254997202a2e43e8743b4212b587f214e731f460dd1d7eb921d9f2a5",
-   "ledger": 6389381,
-   "createdAt": "1797970562",
+   "hash": "b6692207d34028d6adb0cefbe1e99977d3dd4cb28174eaafdca04dc1a2f99488",
+   "ledger": 6430725,
+   "createdAt": "1798177284",
    "status": "SUCCESS"
   },
   {
    "label": "commit (greedy)",
-   "hash": "4606de6d8913b7c841a06a47951241f4fe5746a0f2a5306391ce88cd7a667efb",
-   "ledger": 6389382,
-   "createdAt": "1797970567",
+   "hash": "026ba9912d043426f337436b5391ad47b9185dec0ebc6107bdd6971618d0e1f9",
+   "ledger": 6430728,
+   "createdAt": "1798177299",
    "status": "SUCCESS"
   },
   {
    "label": "deploy greedy exploit",
-   "hash": "831cff4476e46cc0491e53b67a696d00298f535e66339f00bad6affbb497ad78",
-   "ledger": 6389385,
-   "createdAt": "1797970582",
+   "hash": "36cf9dabb5901a7ceda4df2eee0afec85a441c59ab45a87aeb5bffa99e75640c",
+   "ledger": 6430731,
+   "createdAt": "1798177314",
    "status": "SUCCESS"
   },
   {
    "label": "fund greedy DCA",
-   "hash": "048caf222830d86353b476b1933f50b3ad806cd8fd6c41de32653be78455d82d",
-   "ledger": 6389386,
-   "createdAt": "1797970587",
+   "hash": "f4f4c87d6fa958123bba7261256cb2c7bb3fb5bc2e7d913f412a07820e2c5595",
+   "ledger": 6430732,
+   "createdAt": "1798177319",
    "status": "SUCCESS"
   },
   {
    "label": "fund greedy DCB",
-   "hash": "97f00872f425f5b2b653a4a7dec0afce23b7c45f47619421e852480154e0abfc",
-   "ledger": 6389387,
-   "createdAt": "1797970592",
+   "hash": "c82761ba162e8cedf87066904367cfad978c413d5ff0456c12c5399fc240e7de",
+   "ledger": 6430733,
+   "createdAt": "1798177324",
    "status": "SUCCESS"
   },
   {
    "label": "commit (hunter)",
-   "hash": "748862dbcc13cf44e2ee768b2b0957320246a968254c71bec67342b0c4fe5207",
-   "ledger": 6389389,
-   "createdAt": "1797970602",
+   "hash": "b2354e486df02bed7fec53574e9a96c3e1d002aec7b0f5d13e5ff01c09cbd9f5",
+   "ledger": 6430735,
+   "createdAt": "1798177334",
    "status": "SUCCESS"
   },
   {
    "label": "deploy exploit",
-   "hash": "93e3abb497a763108986a88a4d655530acdcc180961aac8923a4ad426a80fa9e",
-   "ledger": 6389392,
-   "createdAt": "1797970617",
+   "hash": "255adf87cd4a39c6d626ce2337c664966582c944e311d0f79692e0c2b4f54e18",
+   "ledger": 6430738,
+   "createdAt": "1798177349",
    "status": "SUCCESS"
   },
   {
    "label": "fund exploit DCA",
-   "hash": "ffe2424b8f29266f73062510971d2a86f359b34a837be4f03fb5d417526b2516",
-   "ledger": 6389393,
-   "createdAt": "1797970622",
+   "hash": "1052fd67430d87d0ca700e33cf484b4cbb3c6c6d2175be4d7011219901a6e13d",
+   "ledger": 6430739,
+   "createdAt": "1798177354",
    "status": "SUCCESS"
   },
   {
    "label": "fund exploit DCB",
-   "hash": "0e18f441d6a103703f3a5eee0e00c1b40efe8c6b3d97bb181c32830379dc08d2",
-   "ledger": 6389394,
-   "createdAt": "1797970627",
+   "hash": "b651a4961ae11c036d8983b1dd49d54dfb3189cc262bc5183a31a9571113288d",
+   "ledger": 6430740,
+   "createdAt": "1798177359",
    "status": "SUCCESS"
   },
   {
    "label": "commit (front-runner, too late)",
-   "hash": "ea78ea42f56bd0b683336eb019a9af6a3d31a0835ded986afaf0fc5ef3a5a90f",
-   "ledger": 6389395,
-   "createdAt": "1797970632",
+   "hash": "53d1870027254cf82b42ef98adcb8d1f462af79323768140a936bf7a94a133c4",
+   "ledger": 6430741,
+   "createdAt": "1798177364",
    "status": "SUCCESS"
   },
   {
-   "label": "claim",
-   "hash": "777d6d742d8c4b1b4b5d2d30d832429be56a3a001c0bb7b0cf06b5eb75075662",
-   "ledger": 6389398,
-   "createdAt": "1797970647",
+   "label": "claim_to (pays an M address)",
+   "hash": "55f7013d14b39c36a618050e28e54618ddd7c9935027723a4a7925d846df961a",
+   "ledger": 6430744,
+   "createdAt": "1798177379",
    "status": "SUCCESS"
   },
   {
    "label": "LP withdraw (frozen pool)",
-   "hash": "e7a06393dde6e39b6a543e45b23bf9b6ae952103293dfc52746d5458723f6ad0",
-   "ledger": 6389399,
-   "createdAt": "1797970652",
+   "hash": "d1526d00bf58de329386e909628255a1b401c357945de62f227a67d29ca263b9",
+   "ledger": 6430745,
+   "createdAt": "1798177384",
    "status": "SUCCESS"
   },
   {
-   "label": "propose_patch v2 0.2.0",
-   "hash": "2340e46469f637de995bfc0acd4bc548e881bb485c69f7a4a338fcb0854655e5",
-   "ledger": 6389400,
-   "createdAt": "1797970657",
+   "label": "propose_patch v2 0.2.2",
+   "hash": "0f0585d908059b6c87912cccd76bbbf5313f256117932afb1aa20c27b8635c57",
+   "ledger": 6430746,
+   "createdAt": "1798177389",
    "status": "SUCCESS"
   },
   {
-   "label": "propose_patch v2 0.2.1",
-   "hash": "d8b2d50ed35b7a0a0a95b351edc965227c7e283d5e32a1cc85f07f45a7903156",
-   "ledger": 6389407,
-   "createdAt": "1797970692",
-   "status": "SUCCESS"
-  },
-  {
-   "label": "registry publish_hash decoy-pool@0.2.1",
-   "hash": "a46c6b259a59f42665e0f66cfa646b8bee012ead12459d68550adfad32aa8973",
-   "ledger": 6389408,
-   "createdAt": "1797970697",
+   "label": "registry publish_hash decoy-pool@0.2.2",
+   "hash": "db8a55a4d321a55c8a48fad54478fb0ec9f9c34abd21208ee996637d805723c2",
+   "ledger": 6430752,
+   "createdAt": "1798177419",
    "status": "SUCCESS"
   },
   {
    "label": "apply_patch",
-   "hash": "19115617ea1d665158a3554147a7ca65f2814fd5ac70f5e1c29c97c4e8b4251d",
-   "ledger": 6389433,
-   "createdAt": "1797970822",
+   "hash": "ff1df778e94dcf596d93ba4d44483d14d30bbe19284dfe51ec590513b02b32c7",
+   "ledger": 6430772,
+   "createdAt": "1798177519",
    "status": "SUCCESS"
   },
   {
    "label": "rotate_decoy",
-   "hash": "d4dd679721ee65b32dbc9b5ccd775f93a08a014faf187086e8ba3b8633a2e813",
-   "ledger": 6389434,
-   "createdAt": "1797970827",
+   "hash": "94ab79c645eb924b17f695a25ad50167263edfc3254d246b1b4f5a68f62fe3d0",
+   "ledger": 6430773,
+   "createdAt": "1798177524",
    "status": "SUCCESS"
   },
   {
    "label": "refund bounty",
-   "hash": "7a6fa6ea39d325769dab1f65828c861ba849bf7ea87045cb405770974e950de7",
-   "ledger": 6389435,
-   "createdAt": "1797970832",
+   "hash": "4d16a8685d0d25ae27f84e9a31bfa3458981c066b82b15796d6a9c2d701a7ad1",
+   "ledger": 6430774,
+   "createdAt": "1798177529",
    "status": "SUCCESS"
   },
   {
    "label": "seed new decoy",
-   "hash": "1ea737b70e2315442e9cc751cb529f1654648f6ebedf5e1508a6c2e8490c8077",
-   "ledger": 6389436,
-   "createdAt": "1797970837",
+   "hash": "e35a279e4036410174566011a85954fff7aa120194416fafc2b05db2456c2f7a",
+   "ledger": 6430775,
+   "createdAt": "1798177534",
    "status": "SUCCESS"
   },
   {
    "label": "poke new decoy",
-   "hash": "53d4348e69def9ad521fe23ddad95c88f3e705136de8d1aec92e8d3428fcaf6a",
-   "ledger": 6389437,
-   "createdAt": "1797970842",
+   "hash": "5d881a276037b6755fa239685176cd45969e101a681d9aa28dbc53575231cfb5",
+   "ledger": 6430776,
+   "createdAt": "1798177539",
    "status": "SUCCESS"
   },
   {
@@ -257,14 +256,50 @@
    "ledger": 6395617,
    "createdAt": "1798001743",
    "status": "SUCCESS"
+  },
+  {
+   "label": "deploy 2-of-3 smart account",
+   "hash": "11a662ca5a146dce408bbbd1ebd2975cd0e802a27318a6c3f53e01866a168faf",
+   "ledger": 6431227,
+   "createdAt": "1798179794",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "transfer_ownership to smart account",
+   "hash": "d6598f259c1b54f220be0fa070a83f0a8fc361ceade1f0590078a05d0738eefe",
+   "ledger": 6431228,
+   "createdAt": "1798179799",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "accept_ownership (2 of 3 governors)",
+   "hash": "c8b3c23edcea5ea4cf6b37d1275b3eb5e913737e68a27d8fe82f962c863f9e79",
+   "ledger": 6431229,
+   "createdAt": "1798179804",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "propose_patch (governors 2 and 3)",
+   "hash": "82faa2d4866d8d8319572542ce31c3e9ee75297e46e5ad2d76594db50a9b0ee7",
+   "ledger": 6431236,
+   "createdAt": "1798179839",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "cancel_patch (governors 1 and 3)",
+   "hash": "ee491ea4eeded8e736db6c71c37a94a2acece319fa39077cba3a67c51b54025c",
+   "ledger": 6431237,
+   "createdAt": "1798179844",
+   "status": "SUCCESS"
   }
  ],
  "demo": {
-  "ranAt": "2026-12-22T20:17:39.061Z",
+  "ranAt": "2026-12-25T05:43:12.197Z",
   "hunter": "GBJK3U6EVWA3ALF5DIVJ6UH5MSCLZCSAMGRELI3HGTFS7P54QQRUIBNP",
-  "exploit": "CAMZASSVTSNDU57IJ4COK4R57BU3TBXFNGMWZSGYYTVGTFYRSQ7P5SQG",
-  "greedy": "CAPDJ74MOHNUVUUXXZVAVMSFHRAWSBHCWLITUDWLUAW66LF22D6YVFEO",
-  "claimTx": "777d6d742d8c4b1b4b5d2d30d832429be56a3a001c0bb7b0cf06b5eb75075662",
+  "exploit": "CDWZEFG5YBCVX674W6HUDFOMFP3YRENJZUBSSDJ6DLBTRFI67NGZCKZQ",
+  "greedy": "CDDQ66W2XC5DLWZSQL66THEAOJATFSABUKYM6LMIOP6CDYDPHQ44XSJF",
+  "claimTx": "55f7013d14b39c36a618050e28e54618ddd7c9935027723a4a7925d846df961a",
+  "payTo": "MBJK3U6EVWA3ALF5DIVJ6UH5MSCLZCSAMGRELI3HGTFS7P54QQRUIAAAAAAAAAAH5K4CC",
   "before": [
    [
     "10000000000",
@@ -289,7 +324,7 @@
      "Claimed",
      "GBJK3U6EVWA3ALF5DIVJ6UH5MSCLZCSAMGRELI3HGTFS7P54QQRUIBNP"
     ],
-    6389398
+    6430744
    ],
    "versions": [
     99,
@@ -348,10 +383,10 @@
   ]
  },
  "lifecycle": {
-  "ranAt": "2026-12-22T20:20:44.333Z",
-  "publishedVersion": "0.2.1",
-  "patchedHash": "3cc5c13f191b9b3ba19559282b9bf9dff2a701b068582a4648c781fb2ae2eb5d",
-  "newDecoy": "CDMA2A7XDNRHVLSOAGXWR4FAXSJY5KWXJOZCBIHM7BHXFQSRK3L4DATF",
+  "ranAt": "2026-12-25T05:45:41.812Z",
+  "publishedVersion": "0.2.2",
+  "patchedHash": "c93d304b7a363a51c70230b08ace25dc8ec22b24d6e597521630d31bc8765d80",
+  "newDecoy": "CAQNTQHJFCO2MSCVHN7OUB4ZHHX3FHHCKUHMLECCUXU3QMDBUIJHU2HJ",
   "status": [
    "Armed"
   ],
@@ -381,5 +416,30 @@
   "tripLedger": 6395617,
   "ledgersToFreeze": 2,
   "command": "TRIPWIRE_ID=<id> bun run keeper"
+ },
+ "governance": {
+  "account": "CBVN5F5P2UJRDKYQPD4XFLWEXTS6CWAMALOBV34FTOVVJ72NWTUHI4PF",
+  "accountWasm": "c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1",
+  "verifier": "CAAVTMCBXEIBPR64EAASKFXERVPYFZA2JYP5A3BG6PESWEFUJX5IHKN4",
+  "thresholdPolicy": "CAZ2WFUDXGX265LOEARFEOYYUL6F4BYWXZLGUAWZNJY3MRFPNLSZVS4S",
+  "threshold": 2,
+  "signers": [
+   "GD7HWYL6N52DHKC4I3QT2SFZZGDS7COOVP5QFVX3D7BTTRHVMSY2BOQK",
+   "GCBDOG7OZ3JJT4BZ7DETQ6ELD4C4MPDCJIP4BBSAEYX2EJKUXA7NOAYM",
+   "GBM25SARR7QLII6YLQ535PUPPMWPMKAZG2KHLXE5QOAK2TE5GCYEM7DB"
+  ],
+  "ranAt": "2026-12-25T06:24:06.731Z",
+  "refusals": [
+   {
+    "label": "no governor signature (the old admin key alone) cannot propose a patch",
+    "expected": "auth failure",
+    "error": "HostError: Error(Auth, InvalidAction)"
+   },
+   {
+    "label": "one governor cannot propose a patch",
+    "expected": "#3202 from the threshold policy",
+    "error": "HostError: Error(Auth, InvalidAction)"
+   }
+  ]
  }
 }

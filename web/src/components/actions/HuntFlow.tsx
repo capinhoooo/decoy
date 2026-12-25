@@ -17,6 +17,8 @@ import { errorGuide } from '@/lib/errors'
 import { shorten } from '@/lib/explorer'
 
 const CONTRACT = /^C[A-Z2-7]{55}$/
+/** G, C (56 chars), M (69) or W (69, CAP-84) strkeys; the SDK checks the checksum on use. */
+const PAY_TO = /^([GC][A-Z2-7]{55}|[MW][A-Z2-7]{68})$/
 const SALT = /^[0-9a-f]{64}$/i
 const field =
   'h-14 w-full rounded-2xl border-0 bg-mist px-4 font-mono text-sm text-abyss ring-1 ring-abyss/15 placeholder:text-deep/50 focus-visible:ring-2 focus-visible:ring-tide'
@@ -47,8 +49,13 @@ function CommitRow({
     refetchInterval: 4_000,
   })
   const at = chain.data?.data.committedAt ?? null
+  const [payTo, setPayTo] = useState('')
+  const to = payTo.trim()
+  const toOk = to === '' || PAY_TO.test(to)
 
   let block: string | null = walletBlock
+  if (!block && !toOk)
+    block = 'The payout address is not a G, M, C or W address.'
   if (!block && wallet.address !== commit.hunter) {
     block = `Connect ${shorten(commit.hunter)}, the wallet that committed.`
   } else if (!block && !armed) block = 'The fleet is frozen.'
@@ -81,11 +88,12 @@ function CommitRow({
             disabled={block !== null || claim.busy}
             onClick={() =>
               void claim.run(`Claim with ${shorten(commit.exploit)}`, {
-                method: 'claim',
+                method: to ? 'claim_to' : 'claim',
                 args: [
                   { t: 'address', v: commit.hunter },
                   { t: 'address', v: commit.exploit },
                   { t: 'bytes', v: commit.salt },
+                  ...(to ? [{ t: 'address' as const, v: to }] : []),
                 ],
               })
             }
@@ -102,6 +110,17 @@ function CommitRow({
           </Button>
         </div>
       </div>
+      <label className="flex flex-col gap-1 text-sm text-deep">
+        Pay the bounty to (optional): an exchange deposit address, M… or W…
+        <input
+          className={field}
+          value={payTo}
+          onChange={(e) => setPayTo(e.target.value)}
+          placeholder={`Empty pays ${shorten(commit.hunter)}`}
+          spellCheck={false}
+          autoComplete="off"
+        />
+      </label>
       {block && <p className="text-sm text-deep">{block}</p>}
     </li>
   )

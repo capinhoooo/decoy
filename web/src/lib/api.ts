@@ -8,6 +8,7 @@ import type {
   Proofs,
   Sourced,
   StatusView,
+  VerifyView,
 } from '@/lib/types'
 import { localErrorMap } from '@/lib/errors'
 import { env } from '@/env'
@@ -138,5 +139,27 @@ export async function fetchErrors(): Promise<ErrorMap> {
   } catch (e) {
     if (!isOffline(e)) throw e
     return localErrorMap
+  }
+}
+
+const getVerify = async () => {
+  const v = await get<VerifyView | NotDeployed>('/v1/verify')
+  if ('deployed' in v) throw new ApiError(404, 'No tripwire is deployed')
+  return v
+}
+
+/** Null when the API is unreachable: the check needs simulation, so `bun run verify` stands in. */
+export async function fetchVerify(): Promise<VerifyView | null> {
+  try {
+    return await getVerify()
+  } catch (first) {
+    if (!isOffline(first)) throw first
+    if (!isTimeout(first)) return null
+    try {
+      return await getVerify()
+    } catch (second) {
+      if (!isOffline(second)) throw second
+      return null
+    }
   }
 }

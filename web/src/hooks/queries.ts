@@ -6,6 +6,7 @@ import {
   fetchFleet,
   fetchProofs,
   fetchStatus,
+  fetchVerify,
 } from '@/lib/api'
 import { localErrorMap } from '@/lib/errors'
 import { staticProofs } from '@/lib/proofs'
@@ -58,3 +59,11 @@ export const errorsQuery = queryOptions({
 
 export const useAlerts = () => useQuery(alertsQuery)
 export const useErrorMap = () => useQuery(errorsQuery).data
+
+export const verifyQuery = queryOptions({
+  queryKey: ['verify'],
+  queryFn: fetchVerify,
+  refetchInterval: 30_000,
+})
+
+export const useVerify = () => useQuery(verifyQuery)

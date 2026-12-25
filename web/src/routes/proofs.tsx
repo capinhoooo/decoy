@@ -17,9 +17,10 @@ import {
   td,
   th,
 } from '@/components/ui/Explore'
-import { Cmd, Kv } from '@/components/ui/Code'
+import { Kv } from '@/components/ui/Code'
 import { cnm } from '@/utils/style'
 import { useProofs } from '@/hooks/queries'
+import LiveVerify from '@/components/proofs/LiveVerify'
 
 export const Route = createFileRoute('/proofs')({
   head: () => ({ meta: [{ title: 'Proofs | Decoy' }] }),
@@ -107,7 +108,14 @@ function ProofsPage() {
                 <AddressLink value={v} />
               </Kv>
             ))}
-            <Kv label="Admin">
+            {p.governance && (
+              <Kv
+                label={`Owner, ${p.governance.threshold} of ${p.governance.signers.length} smart account`}
+              >
+                <AddressLink value={p.governance.account} />
+              </Kv>
+            )}
+            <Kv label={p.governance ? 'Deployer' : 'Admin'}>
               <AddressLink value={p.admin} />
             </Kv>
           </dl>
@@ -187,14 +195,7 @@ function ProofsPage() {
       </div>
 
       <SectionTitle>Verify it yourself</SectionTitle>
-      <Card className="mb-16">
-        <p className="mb-4 max-w-2xl">
-          The verify script needs no key. It reads public testnet RPC:
-          transaction results and events, instance executables, tag hash
-          history, Registry reads, frozen behavior and TTLs.
-        </p>
-        <Cmd>bun run verify</Cmd>
-      </Card>
+      <LiveVerify />
 
       <SectionTitle>Every transaction</SectionTitle>
       <div className={tableShell}>
