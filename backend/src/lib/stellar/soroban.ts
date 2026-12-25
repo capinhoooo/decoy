@@ -208,6 +208,51 @@ export class Soroban implements FundingChain {
       );
     }
 
+    return this.sendAndWait(tx, method, contractId, feeStroops, feeBumped);
+  }
+
+  /**
+   * Extends ledger entries this process does not own to `extendTo` ledgers
+   * (ExtendFootprintTTL is permissionless; the signer pays the rent). Serialized
+   * with the other writes, fee-bumped like them when rent is high.
+   */
+  extendTtl(signer: TxSigner, keys: xdr.LedgerKey[], extendTo: number): Promise<Submitted> {
+    const run = this.writeChain.then(() => this.extendNow(signer, keys, extendTo));
+    this.writeChain = run.catch(() => undefined);
+    return run;
+  }
+
+  private async extendNow(
+    signer: TxSigner,
+    keys: xdr.LedgerKey[],
+    extendTo: number,
+  ): Promise<Submitted> {
+    const kp = signer.keypair;
+    const pk = kp.publicKey();
+    const seq = (await withRetry(() => this.server.getAccount(pk))).sequenceNumber();
+    const build = () =>
+      new TransactionBuilder(new Account(pk, seq), {
+        fee: BASE_FEE,
+        networkPassphrase: this.passphrase,
+      })
+        .addOperation(Operation.extendFootprintTtl({ extendTo }))
+        .setSorobanData(new SorobanDataBuilder().setReadOnly(keys).build())
+        .setTimeout(TX_TIMEOUT_SEC)
+        .build();
+    const sim = await withRetry(() => this.server.simulateTransaction(build()));
+    if (rpc.Api.isSimulationError(sim)) throw contractCallError('extend_ttl', sim.error, sim);
+    await signer.ensureFunds(feeFor(sim).total);
+    const { tx, feeStroops, feeBumped } = signAssembled(build(), sim, kp, this.passphrase);
+    return this.sendAndWait(tx, 'extend_ttl', null, feeStroops, feeBumped);
+  }
+
+  private async sendAndWait(
+    tx: Transaction | FeeBumpTransaction,
+    method: string,
+    contractId: string | null,
+    feeStroops: bigint,
+    feeBumped: boolean,
+  ): Promise<Submitted> {
     let sent = await withRetry(() => this.server.sendTransaction(tx));
     for (let i = 0; sent.status === 'TRY_AGAIN_LATER' && i < 3; i++) {
       await new Promise((r) => setTimeout(r, this.sendRetryMs * (i + 1)));

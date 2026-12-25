@@ -6,6 +6,12 @@ import type { KeeperKey } from '../lib/stellar/keeper-key.ts';
 import type { Soroban } from '../lib/stellar/soroban.ts';
 import { Tripwire } from '../lib/stellar/tripwire.ts';
 import { ttlReport, type TtlReport } from '../lib/stellar/ttl.ts';
+import {
+  GOVERNANCE_EXTEND_TO,
+  governanceIds,
+  governanceTtl,
+  shouldExtendGovernance,
+} from '../lib/stellar/governance-ttl.ts';
 import type { WorkerStore } from '../services/events-store.ts';
 
 /** The contract extends TTLs only when under 1 day remains (tripwire TTL_THRESHOLD). */
@@ -50,8 +56,45 @@ interface KeepaliveDeps {
  * the fleet callable, so failures are logged at error level with an alert tag.
  * The last success lives in the Cursor table so restarts do not add paid bumps.
  */
-export function createKeepalive({ deployments, soroban, key, store, intervalSec, sink, log }: KeepaliveDeps) {
+export function createKeepalive({
+  deployments,
+  soroban,
+  key,
+  store,
+  intervalSec,
+  sink,
+  log,
+}: KeepaliveDeps) {
   let failures = 0;
+
+  /** The owner's account, policy and verifiers: bump() does not reach them. */
+  const extendGovernance = async () => {
+    const ids = governanceIds(deployments.proofs());
+    if (!ids.length) return;
+    try {
+      const ttl = await governanceTtl(soroban, ids);
+      if (ttl.missing.length) {
+        log.error(
+          { alert: 'GOVERNANCE_ARCHIVED', missing: ttl.missing },
+          'KEEPALIVE: owner dependencies are archived; owner actions need a RestoreFootprint first',
+        );
+      }
+      if (!shouldExtendGovernance(ttl)) return;
+      const signer = await key.get();
+      if (!signer) return;
+      const tx = await soroban.extendTtl(signer, ttl.keys, GOVERNANCE_EXTEND_TO);
+      log.info(
+        { ids, minLedgersLeft: ttl.minLedgersLeft, extendTo: GOVERNANCE_EXTEND_TO, ...tx },
+        'keepalive: owner dependencies extended',
+      );
+    } catch (err) {
+      log.error(
+        { alert: 'GOVERNANCE_KEEPALIVE_FAILED', err, ids },
+        'KEEPALIVE: owner dependencies were not extended',
+      );
+    }
+  };
+
   return async (): Promise<void> => {
     const d = deployments.current();
     if (!d) return;
@@ -74,8 +117,15 @@ export function createKeepalive({ deployments, soroban, key, store, intervalSec,
       log.warn({ err }, 'keepalive: TTL read failed, deciding on schedule only');
     }
 
+    await extendGovernance();
+
     const last = await store.cursor(id);
-    const decision = shouldBump(last?.updatedAt ?? null, Date.now(), intervalSec, report?.minLedgersLeft ?? null);
+    const decision = shouldBump(
+      last?.updatedAt ?? null,
+      Date.now(),
+      intervalSec,
+      report?.minLedgersLeft ?? null,
+    );
     if (!decision.bump) return;
 
     try {
@@ -85,7 +135,12 @@ export function createKeepalive({ deployments, soroban, key, store, intervalSec,
       await store.setCursor(id, tx.hash, tx.ledger);
       failures = 0;
       log.info(
-        { tripwire: d.tripwireId, reason: decision.reason, minLedgersLeft: report?.minLedgersLeft, ...tx },
+        {
+          tripwire: d.tripwireId,
+          reason: decision.reason,
+          minLedgersLeft: report?.minLedgersLeft,
+          ...tx,
+        },
         'keepalive: bump confirmed',
       );
     } catch (err) {

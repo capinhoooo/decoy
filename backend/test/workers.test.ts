@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Address, contract, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
 import live from './fixtures/live-events.json';
+import gov from './fixtures/governance-entries.json';
 import spec from './fixtures/tripwire-spec.json';
 import type { Deployment, DeploymentSource } from '../src/lib/deployment.ts';
 import { createLogger } from '../src/lib/logger.ts';
@@ -70,8 +71,17 @@ class FakeChain {
     return { hash: 'ab'.repeat(32), ledger: this.latest, feeStroops: '100', feeBumped: false };
   }
 
-  async entries() {
-    return { entries: [], latestLedger: this.latest };
+  entryResults: { key: string; val: xdr.LedgerEntryData; liveUntilLedgerSeq?: number }[] = [];
+  extends: { keys: string[]; extendTo: number }[] = [];
+
+  async entries(keys: xdr.LedgerKey[] = []) {
+    const want = new Set(keys.map((k) => k.toXDR('base64')));
+    return { entries: this.entryResults.filter((e) => want.has(e.key)), latestLedger: this.latest };
+  }
+
+  async extendTtl(_signer: TxSigner, keys: xdr.LedgerKey[], extendTo: number) {
+    this.extends.push({ keys: keys.map((k) => k.toXDR('base64')), extendTo });
+    return { hash: 'cd'.repeat(32), ledger: this.latest, feeStroops: '100', feeBumped: false };
   }
 
   get soroban() {
@@ -79,8 +89,11 @@ class FakeChain {
   }
 }
 
-const deployed = (tripwireId = TRIPWIRE, deployLedger: number | null = 6_389_372) =>
-  new FakeDeployments({ tripwireId, deployLedger, source: 'proofs' });
+const deployed = (
+  tripwireId = TRIPWIRE,
+  deployLedger: number | null = 6_389_372,
+  file: Record<string, unknown> | null = null,
+) => new FakeDeployments({ tripwireId, deployLedger, source: 'proofs' }, file);
 
 const synth = (n: number, ledger: number): RawEvent[] =>
   Array.from({ length: n }, (_, i) => ({
@@ -281,6 +294,43 @@ describe('keepalive worker', () => {
     expect(alerts.map((l) => l.consecutiveFailures)).toEqual([1, 2]);
     expect(alerts.every((l) => l.level === 50)).toBe(true);
     expect(store.cursors.has(`keepalive:${TRIPWIRE}`)).toBe(false);
+  });
+});
+
+describe('keepalive worker: owner dependencies', () => {
+  const withOwner = () => deployed(TRIPWIRE, 6_389_372, { governance: { mlDsa: { verifier: gov.contractId } } });
+
+  test('extends the owner dependencies to 30 days when one has under 7 days left', async () => {
+    const chain = new FakeChain();
+    chain.entryResults = gov.entries.map((e, i) => ({
+      key: e.key,
+      val: xdr.LedgerEntryData.fromXDR(e.xdr, 'base64'),
+      liveUntilLedgerSeq: chain.latest + (i === 0 ? 200_000 : 17_280),
+    }));
+    const { key } = keeperKey();
+    await createKeepalive({ deployments: withOwner(), soroban: chain.soroban, key, store: new FakeStore(), intervalSec: 21_600, sink: quietSink(), log: silent })();
+    expect(chain.extends).toEqual([{ keys: gov.entries.map((e) => e.key), extendTo: 30 * 17_280 }]);
+  });
+
+  test('leaves them alone with more than 7 days left', async () => {
+    const chain = new FakeChain();
+    chain.entryResults = gov.entries.map((e) => ({
+      key: e.key,
+      val: xdr.LedgerEntryData.fromXDR(e.xdr, 'base64'),
+      liveUntilLedgerSeq: chain.latest + 200_000,
+    }));
+    const { key } = keeperKey();
+    await createKeepalive({ deployments: withOwner(), soroban: chain.soroban, key, store: new FakeStore(), intervalSec: 21_600, sink: quietSink(), log: silent })();
+    expect(chain.extends).toEqual([]);
+  });
+
+  test('an archived dependency raises GOVERNANCE_ARCHIVED and pays for nothing', async () => {
+    const chain = new FakeChain();
+    const { log, lines } = capturingLogger();
+    const { key } = keeperKey();
+    await createKeepalive({ deployments: withOwner(), soroban: chain.soroban, key, store: new FakeStore(), intervalSec: 21_600, sink: quietSink(), log })();
+    expect(lines.filter((l) => l.alert === 'GOVERNANCE_ARCHIVED').map((l) => l.missing)).toEqual([[`instance ${gov.contractId}`]]);
+    expect(chain.extends).toEqual([]);
   });
 });
 
