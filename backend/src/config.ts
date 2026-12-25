@@ -1,9 +1,11 @@
 import { Networks, StrKey } from '@stellar/stellar-sdk';
 import { isIP } from 'node:net';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
-const DEFAULT_PROOFS = resolve(import.meta.dir, '../../proofs/testnet.json');
+// import.meta.url, not Bun's import.meta.dir: Netlify Functions run this on Node.
+const DEFAULT_PROOFS = fileURLToPath(new URL('../../proofs/testnet.json', import.meta.url));
 
 // Compose passes unset variables as empty strings; treat them as absent.
 const opt = <T extends z.ZodType>(schema: T) =>
@@ -95,7 +97,10 @@ const schema = z
         .filter(Boolean);
       for (const e of list) {
         if (!isProxyEntry(e)) {
-          ctx.addIssue({ code: 'custom', message: `"${e}" is not an IP, CIDR or loopback/linklocal/uniquelocal` });
+          ctx.addIssue({
+            code: 'custom',
+            message: `"${e}" is not an IP, CIDR or loopback/linklocal/uniquelocal`,
+          });
         }
       }
       return list;
@@ -134,13 +139,19 @@ const schema = z
         })
         .optional(),
     ),
-    ALERT_WEBHOOK_SECRET: opt(z.string().min(16, 'ALERT_WEBHOOK_SECRET must be at least 16 characters').optional()),
+    ALERT_WEBHOOK_SECRET: opt(
+      z.string().min(16, 'ALERT_WEBHOOK_SECRET must be at least 16 characters').optional(),
+    ),
     // Webhooks go out only for events this recent, so a first sync does not page on history.
     ALERT_WEBHOOK_MAX_AGE_SEC: int(3_600, 0, 31_536_000),
   })
   .superRefine((c, ctx) => {
     if (c.ALERT_WEBHOOK_SECRET && !c.ALERT_WEBHOOK_URL) {
-      ctx.addIssue({ code: 'custom', path: ['ALERT_WEBHOOK_SECRET'], message: 'set without ALERT_WEBHOOK_URL' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['ALERT_WEBHOOK_SECRET'],
+        message: 'set without ALERT_WEBHOOK_URL',
+      });
     }
     const u = new URL(c.RPC_URL);
     const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
