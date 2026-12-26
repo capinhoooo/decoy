@@ -12,7 +12,7 @@ Decoy is an on-chain bug bounty that is also a circuit breaker. A fleet of pools
 ![protocol](https://img.shields.io/badge/protocol-30%20Bell-0B2A3D)
 ![CAP 85](https://img.shields.io/badge/CAP%2085-shared%20executables-1E7EA0)
 ![soroban sdk](https://img.shields.io/badge/soroban%20sdk-30.0.0-1E7EA0)
-![tests](https://img.shields.io/badge/tests-294%20passing-4DB6D6)
+![tests](https://img.shields.io/badge/tests-315%20passing-4DB6D6)
 ![license](https://img.shields.io/badge/license-Apache%202.0-4DB6D6)
 
 Run it: [one command](#run-locally) · Check it without us: [`bun run verify`](#b-no-backend-at-all) · [Proofs](proofs/testnet.json)
@@ -151,7 +151,7 @@ A bug that never lowers `decoy_health` (governance capture, a frozen-funds bug, 
 
 ## Try it in two minutes
 
-No install at all: open [decoy-stellar.netlify.app](https://decoy-stellar.netlify.app), or `curl -s https://decoy-stellar-api.netlify.app/v1/verify | jq .verified`.
+No install at all: open [decoy-web.decoy-backend.workers.dev](https://decoy-web.decoy-backend.workers.dev), or `curl -s https://decoy-api.decoy-backend.workers.dev/v1/verify | jq .verified`.
 
 ### A. Against the local API
 
@@ -349,8 +349,8 @@ sequenceDiagram
 | Deployer (former owner, now powerless over the fleet) | `GACWTGJYXWMQ243ZKKOBWCKPZ427WCLMI2NJ563S7NSMBPLUF5VYBRVO` |
 | Breach-drill fleet (separate, frozen) | tripwire `CDWENXJZ75DWS57MY7GTLP5BSZKRDENJFVYMSUM5YV6UZJICH254DVE2` |
 | Wasm hashes | `tripwire` `967c0114…dc59`, `pool_v1` `5d7e6e3c…f6e5`, `pool_v2` `c93d304b…5d80`, `pool_frozen` `e9645af7…d886` |
-| Web | [decoy-stellar.netlify.app](https://decoy-stellar.netlify.app) (Netlify) |
-| API | [decoy-stellar-api.netlify.app/v1/verify](https://decoy-stellar-api.netlify.app/v1/verify) (Netlify Functions; `docker compose up` runs both locally too) |
+| Web | [decoy-web.decoy-backend.workers.dev](https://decoy-web.decoy-backend.workers.dev) (Cloudflare Workers) |
+| API | [decoy-api.decoy-backend.workers.dev/v1/verify](https://decoy-api.decoy-backend.workers.dev/v1/verify) (Cloudflare Workers with Cron Triggers, Neon Postgres through Hyperdrive; `docker compose up` runs both locally too) |
 
 ## Live evidence
 
@@ -370,7 +370,8 @@ sequenceDiagram
 | Contracts | Rust, `soroban-sdk` | 30.0.0, protocol 30 |
 | CLI | Stellar CLI | 30.1.0 |
 | Runtime | Bun | 1.4.4 |
-| API | Fastify, `@fastify/helmet`, `@fastify/cors`, `@fastify/rate-limit` | 5.12.10, 13.2.1, 11.4.3, 11.3.1 |
+| API | Fastify, `@fastify/helmet`, `@fastify/cors`, `@fastify/rate-limit` (Docker, Netlify); the same handlers behind a fetch router on Cloudflare Workers, where Fastify cannot run | 5.12.10, 13.2.1, 11.4.3, 11.3.1 |
+| Hosting | Cloudflare Workers (web, API, Cron Triggers), Hyperdrive, Neon Postgres; `bun run deploy:cf` in `web/` and `backend/` | Wrangler 4.177.0 |
 | Database | PostgreSQL, Prisma with `@prisma/adapter-pg` | 16, 7.10.1 |
 | Stellar JS | `@stellar/stellar-sdk` | 17.5.0 |
 | Web | TanStack Start, Router, Query | 1.168.61, 1.170.42, 5.108 |
@@ -458,12 +459,12 @@ cd web && cp .env.example .env && bun install && bun run dev
 ### Checks
 
 ```sh
-bun run test       # contracts (49), backend (227), web (18)
+bun run test       # contracts (49), backend (248), web (18)
 bun run verify     # every on-chain claim, public RPC only
 bun run reproduce  # SEP-58: rebuild in the pinned image, compare with the deployed hashes
 ```
 
-294 pass, 0 fail on 2026-12-25.
+315 pass, 0 fail on 2026-12-25.
 
 ### Redeploying (optional)
 
@@ -514,7 +515,7 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | 2 | All pools share one executable | `curl -s $API/v1/fleet \| jq -c '.pools[].executable.type'` | `"externalRef"` three times |
 | 3 | The fleet is armed and identical | `curl -s $API/v1/status \| jq -c '{state: .status.state, identical}'` | `{"state":"armed","identical":true}` |
 | 4 | The claim paid and froze in one transaction | open tx [`55f7013d…`](https://stellar.expert/explorer/testnet/tx/55f7013d14b39c36a618050e28e54618ddd7c9935027723a4a7925d846df961a) | one `invoke_host_function`, successful |
-| 5 | Tests pass | `bun run test` | 49 contract, 227 backend, 18 web |
+| 5 | Tests pass | `bun run test` | 49 contract, 248 backend, 18 web |
 | 6 | The CLI plugin reads the fleet | `stellar decoy status` | `status "Armed"`, `fleet 3 pools on tag "decoy-pool"` |
 | 7 | The reference exploit builds | `stellar decoy scaffold my-exploit && cd my-exploit && stellar contract build` | 3,169 byte Wasm |
 | 8 | The live code is this repo's build and the Registry's latest | `curl -s $API/v1/verify \| jq .verified` | `true` |
@@ -547,7 +548,7 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | Owner | An OpenZeppelin smart account needing ML-DSA-65 plus 2 of 3 Ed25519. All four testnet keys are held by one person for the demo; production would give each to a different holder. The ML-DSA verifier is [Manatee Wallet's](https://github.com/lightsail-network/manatee-wallet/tree/main/contracts/mldsa-verifier) (MIT, unaudited, reviewed here: stateless, no admin, Wasm `041be009…`). |
 | Front-running | Copying a deployed exploit or its Wasm is refused. A copier who rewrites the Wasm bytes and wins the apply order inside one ledger can still race. |
 | Security review | An AI security review during the hackathon, not a third-party audit. |
-| Web and API | Hosted on Netlify's free plan, against this testnet deployment; also run locally with `docker compose up`. |
+| Web and API | Hosted on Cloudflare Workers' free plan, against this testnet deployment; also run locally with `docker compose up`. |
 | Demo video | Not recorded. |
 
 ## Security
@@ -612,10 +613,10 @@ An AI security review found 2 High, 2 Medium, 1 Low and several informational fi
 
 | Criterion | How Decoy meets it |
 |---|---|
-| Working product (30) | One command runs the API and web against a live testnet deployment; `bun run verify` checks every on-chain claim with no key; 294 tests pass. |
+| Working product (30) | One command runs the API and web against a live testnet deployment; `bun run verify` checks every on-chain claim with no key; 315 tests pass. |
 | Innovation (25) | The CAP-85 tag is used as a kill switch: the transaction that proves an exploit also pays for it and stops every copy of the code. Commit and reveal stops copied claims. Fleet upgrades alone are not new in this hackathon; Decoy builds on them. |
 | Market fit (25) | For Soroban protocols that run many copies of one contract (pools, vaults, smart accounts) and for whitehats who want payment without negotiation. Hunters get a CLI plugin and a browser flow. |
-| Code quality (20) | 49 contract tests, 227 backend tests, 18 web tests, clippy with warnings denied, and a STRIDE threat model (see [Security](#security)). |
+| Code quality (20) | 49 contract tests, 248 backend tests, 18 web tests, clippy with warnings denied, and a STRIDE threat model (see [Security](#security)). |
 
 ### 2026 features used
 
