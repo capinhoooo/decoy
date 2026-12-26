@@ -11,7 +11,7 @@
     "demo": "bun run build:contracts && bun run build:release && bun run deploy && cd scripts && bun src/demo.ts && bun src/patch.ts && bun src/govern.ts && bun src/govern-pq.ts",
     "verify": "cd scripts && bun install --frozen-lockfile && bun src/verify.ts",
     "keepalive": "cd scripts && bun src/keepalive.ts",
-    "test": "bun run test:contracts && cd backend && bun test && cd ../web && bun run test",
+    "test": "bun run test:contracts && cd backend && bun install --frozen-lockfile && bun test && cd ../web && bun install --frozen-lockfile && bun run test",
     "patch": "cd scripts && bun src/patch.ts",
     "keeper": "cd scripts && bun src/keeper.ts",
     "reproduce": "cd scripts && bun src/reproduce.ts",
