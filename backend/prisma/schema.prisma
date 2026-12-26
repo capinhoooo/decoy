@@ -4,6 +4,13 @@ generator client {
   runtime  = "bun"
 }
 
+// Cloudflare Workers build of the same client (cloudflare/worker.ts).
+generator workers {
+  provider = "prisma-client"
+  output   = "./generated-workers"
+  runtime  = "workerd"
+}
+
 datasource db {
   provider = "postgresql"
 }

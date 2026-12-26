@@ -24,6 +24,7 @@ node_modules/
 *.log
 .DS_Store
 /backend/prisma/generated/
+/backend/prisma/generated-workers/
 .output/
 .tanstack/
 dist/

@@ -3,4 +3,7 @@ node_modules
 .env.*
 !.env.example
 prisma/generated
+prisma/generated-workers
 *.log
+.dev.vars
+.wrangler/

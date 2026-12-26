@@ -13,7 +13,8 @@
     "lint": "eslint .",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
-    "db:status": "prisma migrate status"
+    "db:status": "prisma migrate status",
+    "deploy:cf": "wrangler deploy"
   },
   "dependencies": {
     "@fastify/cors": "11.4.3",
@@ -36,7 +37,8 @@
     "@types/pg": "8.23.1",
     "eslint": "10.17.0",
     "typescript": "5.9.3",
-    "typescript-eslint": "8.77.0"
+    "typescript-eslint": "8.77.0",
+    "wrangler": "4.177.0"
   },
   "overrides": {
     "light-my-request": "6.6.0"

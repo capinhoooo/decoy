@@ -1,0 +1,22 @@
+// Cloudflare Workers: the API (cloudflare/worker.ts) plus the scheduled jobs as Cron Triggers.
+// DATABASE_URL is a secret (wrangler secret put DATABASE_URL), never a var. Queries go through the
+// Hyperdrive binding, created with `wrangler hyperdrive create` from the same URL.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "decoy-api",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // pino's "browser" build lacks the symbols Fastify reads; use its Node entry.
+  "alias": { "pino": "./node_modules/pino/pino.js" },
+  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "5119e1795a584b80aeb7ada17e890967" }],
+  "triggers": { "crons": ["*/5 * * * *", "*/15 * * * *", "0 * * * *"] },
+  "vars": {
+    "NODE_ENV": "production",
+    "LOG_LEVEL": "info",
+    "KEEPER_ENABLED": "true",
+    "PROOFS_PATH": "/bundled/testnet.json",
+    "CORS_ORIGINS": "https://decoy-web.decoy-backend.workers.dev"
+  }
+}
