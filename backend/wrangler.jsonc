@@ -18,5 +18,22 @@
     "KEEPER_ENABLED": "true",
     "PROOFS_PATH": "/bundled/testnet.json",
     "CORS_ORIGINS": "https://decoy-web.decoy-backend.workers.dev"
+  },
+  // `wrangler deploy --env rehearsal`: the same API for a throwaway `bun run rehearsal` fleet
+  // (scripts/README.md), keeper off. Set TRIPWIRE_ID to proofs/rehearsal.json's tripwire.
+  "env": {
+    "rehearsal": {
+      "name": "decoy-rehearsal-api",
+      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "5119e1795a584b80aeb7ada17e890967" }],
+      "triggers": { "crons": ["*/5 * * * *"] },
+      "vars": {
+        "NODE_ENV": "production",
+        "LOG_LEVEL": "info",
+        "KEEPER_ENABLED": "false",
+        "PROOFS_PATH": "/bundled/testnet.json",
+        "TRIPWIRE_ID": "CAQMSWUTQQFMYFF4GVN3UNY3G2N67RQSLRAT5IVPT5W4RS5SG43VN665",
+        "CORS_ORIGINS": "https://decoy-rehearsal-web.decoy-backend.workers.dev"
+      }
+    }
   }
 }
