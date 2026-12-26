@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "proofs": "bun scripts/slim-proofs.ts",
     "predev": "bun scripts/slim-proofs.ts",
-    "prebuild": "bun scripts/slim-proofs.ts"
+    "prebuild": "bun scripts/slim-proofs.ts",
+    "deploy:cf": "DECOY_TARGET=cloudflare VITE_API_URL=https://decoy-api.decoy-backend.workers.dev vite build && wrangler deploy -c dist/server/wrangler.json"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.2",
@@ -45,6 +46,7 @@
     "axios": "1.22.0"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "1.72.4",
     "@tanstack/eslint-config": "^0.3.0",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/react": "^16.2.0",
@@ -57,6 +59,7 @@
     "typescript": "^5.7.2",
     "vite": "^7.3.8",
     "vitest": "^3.2.7",
-    "web-vitals": "^5.1.0"
+    "web-vitals": "^5.1.0",
+    "wrangler": "4.177.0"
   }
 }

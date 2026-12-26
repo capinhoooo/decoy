@@ -1,0 +1,9 @@
+// Cloudflare Workers build of the web app: DECOY_TARGET=cloudflare bun run build, then wrangler deploy.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "decoy-web",
+  "main": "cloudflare/server.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true }
+}
