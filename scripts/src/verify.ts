@@ -58,7 +58,13 @@ if (claim) {
 console.log("\n== SEP-58: the deployed Wasm records its reproducible build");
 const release = proofs.release;
 const metaOf = (id: string) => {
-  const r = Bun.spawnSync(["stellar", "contract", "info", "meta", "--id", id, "--network", "testnet", "--output", "json"], { stdout: "pipe", stderr: "pipe" });
+  // The CLI's Wasm download from public RPC fails now and then; retry before calling it unreadable.
+  let r = Bun.spawnSync(["true"]);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) Bun.sleepSync(2000 * attempt);
+    r = Bun.spawnSync(["stellar", "contract", "info", "meta", "--id", id, "--network", "testnet", "--output", "json"], { stdout: "pipe", stderr: "pipe" });
+    if (r.exitCode === 0) break;
+  }
   if (r.exitCode !== 0) return null;
   const out: Record<string, string[]> = {};
   for (const e of JSON.parse(r.stdout.toString()) as any[]) {
