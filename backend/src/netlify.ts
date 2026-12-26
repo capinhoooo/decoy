@@ -5,6 +5,7 @@ import { join } from 'node:path';
 // Bundled at build time, so the function never has to find the repo's proofs file on disk.
 import proofs from '../../proofs/testnet.json' with { type: 'json' };
 import { loadConfig } from './config.ts';
+import { createPrisma } from './lib/prisma.ts';
 import { createRuntime } from './runtime.ts';
 
 type Runtime = ReturnType<typeof createRuntime>;
@@ -20,6 +21,7 @@ export function runtime(): Runtime {
     writeFileSync(path, JSON.stringify(proofs));
     process.env.PROOFS_PATH = path;
   }
-  rt = createRuntime(loadConfig());
+  const config = loadConfig();
+  rt = createRuntime(config, { prisma: createPrisma(config.databaseUrl) });
   return rt;
 }

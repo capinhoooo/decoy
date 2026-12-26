@@ -1,4 +1,6 @@
 import { ConfigError, loadConfig, type Config } from './config.ts';
+import { buildRuntimeApp } from './app.ts';
+import { createPrisma } from './lib/prisma.ts';
 import { createRuntime } from './runtime.ts';
 import { Job } from './workers/job.ts';
 
@@ -13,7 +15,7 @@ try {
   throw err;
 }
 
-const rt = createRuntime(config);
+const rt = createRuntime(config, { prisma: createPrisma(config.databaseUrl) });
 const { log, prisma, sink, deployments } = rt;
 
 const jobs: Job[] = [new Job('events', config.eventsIntervalSec * 1_000, rt.events, log)];
@@ -25,7 +27,7 @@ if (config.keeperEnabled) {
   );
 }
 
-const app = await rt.app();
+const app = await buildRuntimeApp(rt);
 
 let closing = false;
 async function shutdown(signal: string) {

@@ -97,3 +97,22 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   return app;
 }
+
+/** Fastify app over a createRuntime() result, for the Node server and Netlify. */
+export function buildRuntimeApp(rt: {
+  config: AppConfig;
+  log: Logger;
+  chain: ChainReader;
+  store: EventStore & AlertReader & Database;
+  deployments: DeploymentSource;
+}): Promise<FastifyInstance> {
+  return buildApp({
+    config: rt.config,
+    logger: rt.log,
+    chain: rt.chain,
+    events: rt.store,
+    alerts: rt.store,
+    db: rt.store,
+    deployments: rt.deployments,
+  });
+}

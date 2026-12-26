@@ -40,6 +40,46 @@ function deployLedgerOf(p: Proofs): number | null {
   return txs.length ? Math.min(...txs.map((t) => t.ledger)) : null;
 }
 
+function resolveDeployment(parsed: Proofs | null, envTripwire: string | undefined): Deployment | null {
+  if (envTripwire) {
+    const same = parsed?.contracts.tripwire === envTripwire;
+    return {
+      tripwireId: envTripwire,
+      deployLedger: same && parsed ? deployLedgerOf(parsed) : null,
+      source: 'env',
+    };
+  }
+  if (!parsed) return null;
+  return {
+    tripwireId: parsed.contracts.tripwire,
+    deployLedger: deployLedgerOf(parsed),
+    source: 'proofs',
+  };
+}
+
+/** Proofs bundled into the build, for runtimes without a filesystem (Cloudflare Workers). */
+export class StaticDeploymentSource implements DeploymentSource {
+  private readonly parsed: Proofs | null;
+
+  constructor(
+    private readonly raw: Record<string, unknown>,
+    private readonly envTripwire: string | undefined,
+    log: Logger,
+  ) {
+    const r = proofsSchema.safeParse(raw);
+    this.parsed = r.success ? r.data : null;
+    if (!r.success) log.warn(`bundled proofs have an unexpected shape: ${r.error.issues[0]?.message}`);
+  }
+
+  current(): Deployment | null {
+    return resolveDeployment(this.parsed, this.envTripwire);
+  }
+
+  proofs(): Record<string, unknown> | null {
+    return this.raw;
+  }
+}
+
 /**
  * TRIPWIRE_ID wins; otherwise the proofs file. The file is re-read when its
  * mtime changes, so a deploy that runs after the API started is picked up.
@@ -88,21 +128,7 @@ export class FileDeploymentSource implements DeploymentSource {
   }
 
   current(): Deployment | null {
-    const { parsed } = this.load();
-    if (this.envTripwire) {
-      const same = parsed?.contracts.tripwire === this.envTripwire;
-      return {
-        tripwireId: this.envTripwire,
-        deployLedger: same && parsed ? deployLedgerOf(parsed) : null,
-        source: 'env',
-      };
-    }
-    if (!parsed) return null;
-    return {
-      tripwireId: parsed.contracts.tripwire,
-      deployLedger: deployLedgerOf(parsed),
-      source: 'proofs',
-    };
+    return resolveDeployment(this.load().parsed, this.envTripwire);
   }
 
   proofs(): Record<string, unknown> | null {

@@ -21,12 +21,25 @@ export const REDACT_PATHS = [
   '*.ALERT_WEBHOOK_SECRET',
 ];
 
-export function createLogger(level: string): Logger {
+// Last path segments of REDACT_PATHS, for runtimes where pino's redact (which compiles code) cannot run.
+const REDACT_KEYS = new Set(['authorization', 'cookie', 'set-cookie', ...REDACT_PATHS.map((p) => p.split('.').pop()!)]);
+
+function censor(v: unknown, depth: number): unknown {
+  if (depth > 3 || typeof v !== 'object' || v === null || Array.isArray(v)) return v;
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) out[k] = REDACT_KEYS.has(k) ? '[redacted]' : censor(x, depth + 1);
+  return out;
+}
+
+/** noCodegen: the runtime forbids eval (Cloudflare Workers), so redact with a plain key walk. */
+export function createLogger(level: string, opts: { noCodegen?: boolean } = {}): Logger {
   return pino({
     level,
     base: { service: 'decoy-backend' },
     timestamp: pino.stdTimeFunctions.isoTime,
-    redact: { paths: REDACT_PATHS, censor: '[redacted]' },
+    ...(opts.noCodegen
+      ? { formatters: { log: (o: Record<string, unknown>) => censor(o, 0) as Record<string, unknown> } }
+      : { redact: { paths: REDACT_PATHS, censor: '[redacted]' } }),
   });
 }
 

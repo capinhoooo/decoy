@@ -17,6 +17,6 @@
     "verbatimModuleSyntax": false,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "prisma.config.ts"],
+  "include": ["src/**/*.ts", "test/**/*.ts", "cloudflare/**/*.ts", "prisma.config.ts"],
   "exclude": ["node_modules", "prisma/generated"]
 }

@@ -1,8 +1,9 @@
 // The whole API as one Netlify Function: each Web Request is replayed into Fastify with inject().
+import { buildRuntimeApp } from '../../src/app.ts';
 import { runtime } from '../../src/netlify.ts';
 
 const rt = runtime();
-const ready = rt.app().then(async (app) => (await app.ready(), app));
+const ready = buildRuntimeApp(rt).then(async (app) => (await app.ready(), app));
 // Hop-by-hop headers belong to the platform's connection, not to the replayed response.
 const DROP = new Set(['connection', 'transfer-encoding', 'keep-alive']);
 
