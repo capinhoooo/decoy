@@ -351,6 +351,7 @@ sequenceDiagram
 | Wasm hashes | `tripwire` `967c0114…dc59`, `pool_v1` `5d7e6e3c…f6e5`, `pool_v2` `c93d304b…5d80`, `pool_frozen` `e9645af7…d886` |
 | Web | [decoy-web.decoy-backend.workers.dev](https://decoy-web.decoy-backend.workers.dev) (Cloudflare Workers) |
 | API | [decoy-api.decoy-backend.workers.dev/v1/verify](https://decoy-api.decoy-backend.workers.dev/v1/verify) (Cloudflare Workers with Cron Triggers, Neon Postgres through Hyperdrive; `docker compose up` runs both locally too) |
+| Rehearsal web and API | [decoy-rehearsal-web.decoy-backend.workers.dev](https://decoy-rehearsal-web.decoy-backend.workers.dev) and its API, pointed at a throwaway `bun run rehearsal` fleet (tripwire `CAQMSWUTQQFMYFF4GVN3UNY3G2N67RQSLRAT5IVPT5W4RS5SG43VN665`, frozen by the browser claim below), so a live claim never touches the fleet in the proofs |
 
 ## Live evidence
 
@@ -361,7 +362,7 @@ sequenceDiagram
 | Every refusal the contracts promise was observed | `verify`: `#5`, `#13`, `#18`, `#1000`, `#8`, each as a simulation error from testnet |
 | The patch the fleet runs is the one the Registry lists | `verify`: `decoy-pool@0.2.2` = `c93d304b7a36` = the hash `apply_patch` installed |
 | The keeper freezes a thief's drain | drill fleet frozen 4 ledgers after the drain (keeper interval 15 s); standalone keeper drill froze in 2 |
-| The web flow works with a real wallet | 2026-12-24 with Albedo, on the previous deployment: `bump` tx `2a4c214b…` and `commit` tx `9658070b…` confirmed; a claim simulation refused with `#4 NotBreached` and nothing was sent |
+| The web flow works with a real wallet | 2026-12-27 with Albedo on the deployed rehearsal site: `commit` tx `bd4dd406…`, then `claim` tx `040457b6…` ran the exploit, paid 100 XLM and froze the rehearsal fleet in one transaction. 2026-12-26 on the live site: `bump` tx `c2d4a97f…` on the main tripwire. Each can be opened by hash in [Stellar Lab's transaction dashboard](https://lab.stellar.org/transaction/dashboard) |
 
 ## The stack
 
@@ -549,7 +550,7 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | Front-running | Copying a deployed exploit or its Wasm is refused. A copier who rewrites the Wasm bytes and wins the apply order inside one ledger can still race. |
 | Security review | An AI security review during the hackathon, not a third-party audit. |
 | Web and API | Hosted on Cloudflare Workers' free plan, against this testnet deployment; also run locally with `docker compose up`. |
-| Demo video | Not recorded. |
+| Demo video | Recorded 2026-12-27 (2:59) on the deployed sites, with the Albedo signatures and each transaction shown in Stellar Lab. The link is on the DoraHacks submission. |
 
 ## Security
 
