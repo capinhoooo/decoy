@@ -351,7 +351,7 @@ sequenceDiagram
 | Wasm hashes | `tripwire` `967c0114…dc59`, `pool_v1` `5d7e6e3c…f6e5`, `pool_v2` `c93d304b…5d80`, `pool_frozen` `e9645af7…d886` |
 | Web | [decoy-web.decoy-backend.workers.dev](https://decoy-web.decoy-backend.workers.dev) (Cloudflare Workers) |
 | API | [decoy-api.decoy-backend.workers.dev/v1/verify](https://decoy-api.decoy-backend.workers.dev/v1/verify) (Cloudflare Workers with Cron Triggers, Neon Postgres through Hyperdrive; `docker compose up` runs both locally too) |
-| Rehearsal web and API | [decoy-rehearsal-web.decoy-backend.workers.dev](https://decoy-rehearsal-web.decoy-backend.workers.dev) and its API, pointed at a throwaway `bun run rehearsal` fleet (tripwire `CAQMSWUTQQFMYFF4GVN3UNY3G2N67RQSLRAT5IVPT5W4RS5SG43VN665`, frozen by the browser claim below), so a live claim never touches the fleet in the proofs |
+| Rehearsal web and API | [decoy-rehearsal-web.decoy-backend.workers.dev](https://decoy-rehearsal-web.decoy-backend.workers.dev) and its API, pointed at a throwaway `bun run rehearsal` fleet so a live claim never touches the fleet in the proofs. Current fleet: tripwire `CBER2DBYLRTM4ZTT5IQGGRJYDKDQ4BHT6M64PWFHKQFAAWHVWVELQYRJ`, Armed on the vulnerable `pool_v1`, with a funded reference exploit `CAZYIWJFIN2STC6G5WJDXZSZDXUTXTOJORIZUUKYKKITOSH6P3R7L7TX`: commit and claim it from `/hunt` with any testnet wallet; the first successful claim pays 100 testnet XLM and freezes it. The previous fleet (`CAQMSWUTQQFMYFF4GVN3UNY3G2N67RQSLRAT5IVPT5W4RS5SG43VN665`) was frozen by the browser claim below |
 
 ## Live evidence
 

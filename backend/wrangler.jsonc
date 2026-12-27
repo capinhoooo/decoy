@@ -31,7 +31,7 @@
         "LOG_LEVEL": "info",
         "KEEPER_ENABLED": "false",
         "PROOFS_PATH": "/bundled/testnet.json",
-        "TRIPWIRE_ID": "CAQMSWUTQQFMYFF4GVN3UNY3G2N67RQSLRAT5IVPT5W4RS5SG43VN665",
+        "TRIPWIRE_ID": "CBER2DBYLRTM4ZTT5IQGGRJYDKDQ4BHT6M64PWFHKQFAAWHVWVELQYRJ",
         "CORS_ORIGINS": "https://decoy-rehearsal-web.decoy-backend.workers.dev"
       }
     }
