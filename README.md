@@ -506,7 +506,7 @@ flowchart LR
   CLI[stellar decoy plugin] ==> CHAIN
 ```
 
-The keeper checks every pool's value per share against its checkpoint every 5 minutes; a fall trips the breach before anything else, otherwise it pokes pools whose value rose. The events indexer runs every 10 seconds. Alerts are stored, logged and optionally sent to a webhook signed with HMAC-SHA256.
+The keeper checks every pool's value per share against its checkpoint every 5 minutes; a fall trips the breach before anything else, otherwise it pokes pools whose value rose. The events indexer runs every 10 seconds. Those are the Docker intervals; on Cloudflare Workers, Cron Triggers run the keeper every 15 minutes and the indexer every 5. Alerts are stored, logged and optionally sent to a webhook signed with HMAC-SHA256.
 
 ## Claims and how to check them
 
