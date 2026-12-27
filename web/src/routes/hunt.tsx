@@ -14,6 +14,7 @@ import { SourceChip } from '@/components/ui/Status'
 import { useErrorMap, useFleet, useProofs } from '@/hooks/queries'
 import HuntFlow from '@/components/actions/HuntFlow'
 import { fetchCommitment } from '@/lib/api'
+import { tripwireId } from '@/lib/rpc'
 import { errorGuide } from '@/lib/errors'
 import { formatUnits } from '@/lib/amount'
 import { randomSalt, validateCommitment } from '@/lib/commitment'
@@ -208,7 +209,7 @@ function HuntPage() {
               <AddressLink value={decoy} />
             </Kv>
             <Kv label="Tripwire" className="border-t-0">
-              <AddressLink value={proofs.contracts.tripwire} />
+              <AddressLink value={tripwireId} />
             </Kv>
           </dl>
         </Card>
