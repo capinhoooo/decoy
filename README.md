@@ -550,7 +550,7 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | Front-running | Copying a deployed exploit or its Wasm is refused. A copier who rewrites the Wasm bytes and wins the apply order inside one ledger can still race. |
 | Security review | An AI security review during the hackathon, not a third-party audit. |
 | Web and API | Hosted on Cloudflare Workers' free plan, against this testnet deployment; also run locally with `docker compose up`. |
-| Demo video | Recorded 2026-12-27 (2:59) on the deployed sites, with the Albedo signatures and each transaction shown in Stellar Lab. The link is on the DoraHacks submission. |
+| Demo video | [youtu.be/2Hk14K-SV_w](https://youtu.be/2Hk14K-SV_w) (3:00), recorded 2026-12-27 on the deployed sites, with the Albedo signatures and each transaction shown in Stellar Lab. |
 
 ## Security
 
