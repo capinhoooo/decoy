@@ -60,3 +60,23 @@ model Alert {
 
   @@index([tripwire, ledger, id])
 }
+
+/// Private vulnerability reports filed on GitHub, one per claim tx, so a claim is never reported twice.
+model GithubReport {
+  /// Hash of the claim transaction
+  claimTx       String    @id
+  tripwire      String
+  /// RPC id of the tripwire's `claimed` event
+  eventId       String
+  /// pending | sending | filed | unknown (GitHub may hold it; never resent automatically)
+  status        String    @default("pending")
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now())
+  ghsaId        String?   @unique
+  htmlUrl       String?
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status, nextAttemptAt])
+}

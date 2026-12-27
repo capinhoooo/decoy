@@ -3,6 +3,8 @@ import { isIP } from 'node:net';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import type { Severity } from './github/client.ts';
+import { pkcs8Problem } from './github/jwt.ts';
 
 // import.meta.url, not Bun's import.meta.dir: Netlify Functions run this on Node.
 const DEFAULT_PROOFS = fileURLToPath(new URL('../../proofs/testnet.json', import.meta.url));
@@ -64,6 +66,10 @@ export function isProxyEntry(v: string): boolean {
   if (!/^[0-9]{1,3}$/.test(prefix)) return false;
   return Number(prefix) <= (family === 4 ? 32 : 128);
 }
+
+// GitHub logins: alphanumerics and hyphens, at most 39; repo names: [A-Za-z0-9._-], at most 100.
+const REPO = /^([A-Za-z0-9-]{1,39})\/([A-Za-z0-9._-]{1,100})$/;
+const GITHUB_KEYS = ['GITHUB_APP_ID', 'GITHUB_APP_PRIVATE_KEY', 'GITHUB_REPORT_REPO'] as const;
 
 const schema = z
   .object({
@@ -144,6 +150,34 @@ const schema = z
     ),
     // Webhooks go out only for events this recent, so a first sync does not page on history.
     ALERT_WEBHOOK_MAX_AGE_SEC: int(3_600, 0, 31_536_000),
+    // Client ID (GitHub's recommendation) or numeric App ID; it only feeds the JWT iss claim.
+    GITHUB_APP_ID: opt(
+      z.string().trim().regex(/^[A-Za-z0-9._-]{1,64}$/, 'GITHUB_APP_ID must be the App client ID or numeric App ID').optional(),
+    ),
+    // Single-line env stores often hold the PEM with literal \n.
+    GITHUB_APP_PRIVATE_KEY: opt(
+      z
+        .string()
+        .transform((v) => v.replace(/\\n/g, '\n').trim())
+        .superRefine((v, ctx) => {
+          const p = pkcs8Problem(v);
+          if (p) ctx.addIssue({ code: 'custom', message: `GITHUB_APP_PRIVATE_KEY ${p}` });
+        })
+        .optional(),
+    ),
+    GITHUB_REPORT_REPO: opt(
+      z
+        .string()
+        .trim()
+        .refine((v) => {
+          const m = REPO.exec(v);
+          return !!m && m[2] !== '.' && m[2] !== '..';
+        }, 'GITHUB_REPORT_REPO must be owner/repo')
+        .optional(),
+    ),
+    GITHUB_REPORT_SEVERITY: opt(z.enum(['critical', 'high', 'medium', 'low']).default('critical')),
+    // Claims older than this are not reported, so enabling it does not file for history.
+    GITHUB_REPORT_MAX_AGE_SEC: int(86_400, 0, 31_536_000),
   })
   .superRefine((c, ctx) => {
     if (c.ALERT_WEBHOOK_SECRET && !c.ALERT_WEBHOOK_URL) {
@@ -152,6 +186,12 @@ const schema = z
         path: ['ALERT_WEBHOOK_SECRET'],
         message: 'set without ALERT_WEBHOOK_URL',
       });
+    }
+    const set = GITHUB_KEYS.filter((k) => c[k] !== undefined);
+    if (set.length && set.length < GITHUB_KEYS.length) {
+      for (const k of GITHUB_KEYS.filter((k) => c[k] === undefined)) {
+        ctx.addIssue({ code: 'custom', path: [k], message: `required when ${set.join(', ')} is set` });
+      }
     }
     const u = new URL(c.RPC_URL);
     const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
@@ -187,6 +227,17 @@ export interface Config {
   alertWebhookUrl: string | undefined;
   alertWebhookSecret: string | undefined;
   alertWebhookMaxAgeSec: number;
+  /** Private vulnerability reports on GitHub; null (off) unless all three GITHUB_* keys are set. */
+  github: GithubConfig | null;
+}
+
+export interface GithubConfig {
+  appId: string;
+  privateKey: string;
+  owner: string;
+  repo: string;
+  severity: Severity;
+  maxAgeSec: number;
 }
 
 export class ConfigError extends Error {
@@ -231,5 +282,19 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     alertWebhookUrl: c.ALERT_WEBHOOK_URL,
     alertWebhookSecret: c.ALERT_WEBHOOK_SECRET,
     alertWebhookMaxAgeSec: c.ALERT_WEBHOOK_MAX_AGE_SEC,
+    github: githubConfig(c),
+  };
+}
+
+function githubConfig(c: z.infer<typeof schema>): GithubConfig | null {
+  const m = c.GITHUB_REPORT_REPO ? REPO.exec(c.GITHUB_REPORT_REPO) : null;
+  if (!c.GITHUB_APP_ID || !c.GITHUB_APP_PRIVATE_KEY || !m?.[1] || !m[2]) return null;
+  return {
+    appId: c.GITHUB_APP_ID,
+    privateKey: c.GITHUB_APP_PRIVATE_KEY,
+    owner: m[1],
+    repo: m[2],
+    severity: c.GITHUB_REPORT_SEVERITY,
+    maxAgeSec: c.GITHUB_REPORT_MAX_AGE_SEC,
   };
 }

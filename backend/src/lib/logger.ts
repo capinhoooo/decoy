@@ -19,6 +19,12 @@ export const REDACT_PATHS = [
   '*.alertWebhookSecret',
   'ALERT_WEBHOOK_SECRET',
   '*.ALERT_WEBHOOK_SECRET',
+  'privateKey',
+  '*.privateKey',
+  'GITHUB_APP_PRIVATE_KEY',
+  '*.GITHUB_APP_PRIVATE_KEY',
+  'token',
+  '*.token',
 ];
 
 // Last path segments of REDACT_PATHS, for runtimes where pino's redact (which compiles code) cannot run.

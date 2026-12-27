@@ -11,7 +11,7 @@ Bun, Fastify 5 and Prisma 7 on Postgres. Every write it makes (`poke`, `trip_bre
 ![runtime](https://img.shields.io/badge/runtime-Bun%201.4.4-0B2A3D)
 ![api](https://img.shields.io/badge/Fastify-5.12.10-1E7EA0)
 ![db](https://img.shields.io/badge/Prisma-7.10.1-1E7EA0)
-![tests](https://img.shields.io/badge/tests-248%20passing-4DB6D6)
+![tests](https://img.shields.io/badge/tests-282%20passing-4DB6D6)
 
 [Root README](../README.md)
 
@@ -23,6 +23,7 @@ Bun, Fastify 5 and Prisma 7 on Postgres. Every write it makes (`poke`, `trip_bre
 - [API](#api)
 - [Workers](#workers)
 - [Alerts](#alerts)
+- [GitHub vulnerability reports](#github-vulnerability-reports)
 - [Configuration](#configuration)
 - [Run](#run)
 - [Tests](#tests)
@@ -39,6 +40,7 @@ Bun, Fastify 5 and Prisma 7 on Postgres. Every write it makes (`poke`, `trip_bre
 | Events indexer | every `EVENTS_INTERVAL_SEC`, default 10 s | [`src/workers/events.ts`](src/workers/events.ts) |
 | Keepalive: `bump`, then owner dependencies | ticks every 15 min; bumps every `KEEPALIVE_INTERVAL_SEC` (6 h), or early, at most hourly, when any entry has under 1 day. Each tick also reads the owner's smart account, policy and verifiers (from `governance` in the proofs file) and extends them and their code to 30 days when any has under 7 | [`src/workers/keepalive.ts`](src/workers/keepalive.ts#L30) |
 | Alert rules and webhook sink | on every indexed event and TTL read | [`src/alerts/rules.ts`](src/alerts/rules.ts), [`src/alerts/sink.ts`](src/alerts/sink.ts) |
+| GitHub vulnerability reports (off by default) | after each indexer tick, at most once a minute | [`src/github/reporter.ts`](src/github/reporter.ts) |
 
 ## API
 
@@ -104,9 +106,33 @@ Postgres is Netlify Database; [`netlify/database/migrations`](netlify/database/m
 
 Each alert is a structured log line, a row in the `Alert` table and an entry in `/v1/alerts`. With `ALERT_WEBHOOK_URL` set it is also posted with `X-Decoy-Signature: sha256=<HMAC of the body>` ([`signBody`](src/alerts/sink.ts#L15)), 5 s timeout, bounded queue. Alerts are idempotent per cause across restarts and indexer rewinds, and only causes newer than `ALERT_WEBHOOK_MAX_AGE_SEC` are posted.
 
+## GitHub vulnerability reports
+
+When a claim is indexed, the backend can file a private vulnerability report in the protected protocol's GitHub repository, through [private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability). It never opens a public issue. The report goes to `POST /repos/{owner}/{repo}/security-advisories/reports` and lands in the repo's Security tab in triage, visible only to maintainers. It lists the exploit contract and its Wasm hash, the claim tx (with Stellar Lab and stellar.expert links), hunter, payout address, bounty, ledger, the events in the claim tx, and how to reproduce. Every on-chain value is checked (StrKey, 64 hex, digits) before it goes into the Markdown.
+
+It is off unless `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` and `GITHUB_REPORT_REPO` are all set. Setup:
+
+1. Register a GitHub App (Settings, Developer settings, GitHub Apps, New GitHub App). Untick Webhook "Active". Repository permissions: **Repository security advisories: Read and write** (Metadata: Read-only is added automatically). No organization or account permissions. Choose "Any account" if another owner will install it.
+2. On the App page, note the **Client ID**, then generate a private key and convert it for WebCrypto: `openssl pkcs8 -topk8 -nocrypt -in app.pem -out app.pk8.pem`.
+3. The protocol team installs the App with "Only select repositories" set to their repo, and enables private vulnerability reporting (repo Settings, Advanced Security, Private vulnerability reporting, Enable). It works on public repos only. A custom `VULNERABILITY_REPORT.yml` or "Require a CWE assignment" can make GitHub reject these reports with 422.
+4. Set the three keys. On Workers: `wrangler secret put GITHUB_APP_PRIVATE_KEY < app.pk8.pem`, plus `GITHUB_APP_ID` and `GITHUB_REPORT_REPO`. Apply the migration first (`bun run db:migrate`); the image does this on start.
+
+Each run mints an RS256 App JWT with WebCrypto, looks up the repo's installation, takes an installation token narrowed to that one repo (cached until 5 minutes before it expires), and files reports one at a time, at least 1 s apart. A run sends at most 3 reports, because GitHub accepts 5 per reporter per repo per day.
+
+`GithubReport` rows, keyed by claim tx hash, make it file once per claim:
+
+| Status | Meaning | What happens |
+|---|---|---|
+| `pending` | Queued, or a definite failure (4xx, token or installation error) | Retried with backoff from 1 min doubling to 6 h, or later if GitHub sends `retry-after`. Logs `alert: GITHUB_REPORT_FAILED` |
+| `sending` | A request is in flight | A row left here over 10 min (the process died) becomes `unknown` |
+| `filed` | GitHub returned a `ghsa_id` | Stored with the report URL |
+| `unknown` | Timeout, dropped connection or 5xx on the create call: GitHub may hold the report | Never resent automatically. Logs `alert: GITHUB_REPORT_UNCONFIRMED`. Check the repo's advisories for the tx hash, then set `status` to `filed` (with `ghsaId`) or back to `pending` |
+
+Only claims newer than `GITHUB_REPORT_MAX_AGE_SEC` (default 1 day) are queued, so turning this on does not file for old claims. Raise it to report an earlier claim, for example in a demo. Logs never include the token, the JWT or the key.
+
 ## Configuration
 
-Copy [`.env.example`](.env.example) to `.env` for `bun run dev`; `docker compose` sets its own values. Nothing in it is secret except `KEEPER_SECRET` and `ALERT_WEBHOOK_SECRET`, which stay empty in the repo.
+Copy [`.env.example`](.env.example) to `.env` for `bun run dev`; `docker compose` sets its own values. Nothing in it is secret except `KEEPER_SECRET`, `ALERT_WEBHOOK_SECRET` and `GITHUB_APP_PRIVATE_KEY`, which stay empty in the repo.
 
 | Variable | Default | Notes |
 |---|---|---|
@@ -121,6 +147,8 @@ Copy [`.env.example`](.env.example) to `.env` for `bun run dev`; `docker compose
 | `POKE_INTERVAL_SEC`, `EVENTS_INTERVAL_SEC`, `KEEPALIVE_INTERVAL_SEC` | 300, 10, 21600 | |
 | `CACHE_TTL_MS`, `CACHE_STALE_MS` | 5000, 60000 | Chain reads are served stale up to 60 s while one refresh runs |
 | `ALERT_WEBHOOK_URL`, `ALERT_WEBHOOK_SECRET`, `ALERT_WEBHOOK_MAX_AGE_SEC` | empty, empty, 3600 | https, or http only to a local host |
+| `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_REPORT_REPO` | empty | All three or none. Client ID or App ID; PKCS#8 PEM; `owner/repo` ([setup](#github-vulnerability-reports)) |
+| `GITHUB_REPORT_SEVERITY`, `GITHUB_REPORT_MAX_AGE_SEC` | critical, 86400 | |
 
 ## Run
 
@@ -152,7 +180,7 @@ bun run typecheck
 bun run lint
 ```
 
-248 pass across 16 files in [`test/`](test): routes, config, deployment loading, events paging, alerts and the webhook signature, fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
+282 pass across 17 files in [`test/`](test): routes, config, deployment loading, events paging, alerts and the webhook signature, GitHub reports (report Markdown, JWT signature, API calls, idempotency, retries), fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
 
 ## Layout
 
@@ -165,9 +193,10 @@ bun run lint
 | [`src/services/events-store.ts`](src/services/events-store.ts) | Event storage and paging |
 | [`src/workers/`](src/workers) | Keeper, events, keepalive, job runner |
 | [`src/alerts/`](src/alerts) | Rules and webhook sink |
+| [`src/github/`](src/github) | App JWT (WebCrypto), GitHub client, report Markdown, reporter and its store |
 | [`src/lib/stellar/`](src/lib/stellar) | RPC client, Soroban send path, tripwire reads, TTL, error decoding, keeper key |
 | [`src/lib/cache.ts`](src/lib/cache.ts) | `TtlCache` |
-| [`prisma/`](prisma) | Schema (`ChainEvent`, `Cursor`, `Alert`) and migrations |
+| [`prisma/`](prisma) | Schema (`ChainEvent`, `Cursor`, `Alert`, `GithubReport`) and migrations |
 
 ## Security
 
@@ -175,7 +204,7 @@ bun run lint
 - Helmet sets a strict CSP (`default-src 'none'`), HSTS, `nosniff` and frame denial on every response.
 - CORS is an allowlist; the rate limit is per IP and only trusts configured proxies.
 - Inputs are schema-validated; strkeys are checksum-checked; database access goes through Prisma.
-- Keys: the keeper key is optional and unprivileged; the webhook secret signs, never travels.
+- Keys: the keeper key is optional and unprivileged; the webhook secret signs, never travels. The GitHub App key only signs short-lived JWTs; its tokens reach one repo, live in memory, and redirects are refused so they never leave api.github.com.
 - Postgres is never published on the host by default.
 
 ## Stellar details worth knowing

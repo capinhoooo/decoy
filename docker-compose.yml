@@ -54,6 +54,12 @@ services:
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
       ALERT_WEBHOOK_SECRET: ${ALERT_WEBHOOK_SECRET:-}
       ALERT_WEBHOOK_MAX_AGE_SEC: ${ALERT_WEBHOOK_MAX_AGE_SEC:-3600}
+      # Private vulnerability reports on GitHub; off unless all three are set (backend/README.md).
+      GITHUB_APP_ID: ${GITHUB_APP_ID:-}
+      GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
+      GITHUB_REPORT_REPO: ${GITHUB_REPORT_REPO:-}
+      GITHUB_REPORT_SEVERITY: ${GITHUB_REPORT_SEVERITY:-critical}
+      GITHUB_REPORT_MAX_AGE_SEC: ${GITHUB_REPORT_MAX_AGE_SEC:-86400}
     # Lets ALERT_WEBHOOK_URL reach a receiver on the host on Linux too (Docker Desktop has it built in).
     extra_hosts:
       - "host.docker.internal:host-gateway"
