@@ -7,7 +7,9 @@
  * hash to the recorded tx hash. Events are decoded from the stored result meta.
  */
 import { Address, Horizon, MuxedAccount, TransactionBuilder, humanizeEvents, rpc, xdr } from "@stellar/stellar-sdk";
-import { PASSPHRASE, explorer, read, readProofs, sc, server } from "./lib/chain";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { PASSPHRASE, ROOT, explorer, read, readProofs, sc, server } from "./lib/chain";
 
 const HORIZON = process.env.HORIZON_URL ?? "https://horizon-testnet.stellar.org";
 const horizon = new Horizon.Server(HORIZON);
@@ -22,8 +24,7 @@ function check(ok: boolean, label: string, detail = "") {
 const j = (v: unknown) =>
   JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : Buffer.isBuffer(x) ? x.toString("hex") : x));
 
-console.log("\n== Transactions (RPC, else Horizon; stored envelope must hash to the tx hash)");
-for (const t of proofs.transactions as any[]) {
+async function checkTx(t: any) {
   const envHash = Buffer.from(TransactionBuilder.fromXDR(t.envelopeXdr, PASSPHRASE).hash()).toString("hex");
   let source = "rpc";
   let ok = false;
@@ -37,13 +38,21 @@ for (const t of proofs.transactions as any[]) {
   check(ok && envHash === t.hash, t.label, `${source} ledger ${t.ledger}`);
 }
 
+/** Event names of a stored transaction, decoded from its result meta. */
+function eventNames(t: any): { names: string[]; events: ReturnType<typeof humanizeEvents> } {
+  const meta = xdr.TransactionMeta.fromXDR(t.resultMetaXdr, "base64");
+  if (meta.type !== "v4") throw new Error(`unexpected meta ${meta.type}`);
+  const events = humanizeEvents(meta.v4.operations.flatMap((op) => op.events));
+  return { names: events.map((e) => String(e.topics[0])), events };
+}
+
+console.log("\n== Transactions (RPC, else Horizon; stored envelope must hash to the tx hash)");
+for (const t of proofs.transactions as any[]) await checkTx(t);
+
 const claim = (proofs.transactions as any[]).find((t) => t.hash === proofs.demo?.claimTx);
 if (claim) {
   console.log("\n== The claim tx: exploit, payout and freeze in one transaction");
-  const meta = xdr.TransactionMeta.fromXDR(claim.resultMetaXdr, "base64");
-  if (meta.type !== "v4") throw new Error(`unexpected meta ${meta.type}`);
-  const events = humanizeEvents(meta.v4.operations.flatMap((op) => op.events));
-  const names = events.map((e) => String(e.topics[0]));
+  const { names, events } = eventNames(claim);
   for (const want of ["fleet_frozen", "claimed"]) {
     check(names.includes(want), `event ${want} emitted by tripwire`, explorer("tx", claim.hash));
   }
@@ -162,6 +171,40 @@ if (proofs.governance) {
     check(vcode === g.mlDsa.verifierWasm, "ML-DSA verifier runs the reviewed Wasm", vcode.slice(0, 12));
   }
   for (const r of [...(g.refusals ?? []), ...(g.pqRefusals ?? [])]) check(!!r.error, `${r.label} refused`, r.expected);
+}
+
+const zkPath = resolve(ROOT, "proofs/zk.json");
+if (existsSync(zkPath)) {
+  const z = JSON.parse(readFileSync(zkPath, "utf8"));
+  const { tripwire: ztw, claimer, tokens } = z.contracts;
+  console.log(`\n== Anonymous claim (ZK fleet in proofs/zk.json, tripwire ${ztw.slice(0, 8)}, claimer ${claimer.slice(0, 8)})`);
+  for (const t of z.transactions as any[]) await checkTx(t);
+  const claimTx = (z.transactions as any[]).find((t) => t.hash === z.zk.claimTx);
+  if (!claimTx) check(false, "proofs/zk.json records the claim_anon transaction");
+  else {
+    const { names } = eventNames(claimTx);
+    for (const want of ["anon_claimed", "claimed", "fleet_frozen"]) check(names.includes(want), `claim_anon emitted ${want}`, explorer("tx", claimTx.hash));
+  }
+  const st = (await read(ztw, "status")) as any;
+  check(Array.isArray(st) && st[0] === "Frozen" && st[1]?.[0] === "Claimed" && String(st[1]?.[1]) === claimer, "ZK fleet frozen by the claimer", j(st));
+  check(((await read(ztw, "versions")) as number[]).every((v) => v === 99), "every ZK pool runs the frozen build");
+  check((await read(claimer, "is_spent", [sc.bytes(z.zk.nullifierHash)])) === true, "nullifier hash spent", z.zk.nullifierHash.slice(0, 12));
+  check(String(await read(claimer, "tripwire")) === ztw, "claimer is bound to this tripwire");
+  const paid = (await read(tokens.XLM, "balance", [sc.addr(z.zk.recipient)])) as bigint;
+  check(paid >= BigInt(z.bounty) && z.zk.recipientExistedBefore === false, "bounty paid to a recipient that did not exist before the claim", `${z.zk.recipient.slice(0, 8)} holds ${Number(paid) / 1e7} XLM`);
+  check(((await read(tokens.XLM, "balance", [sc.addr(claimer)])) as bigint) === 0n, "the claimer holds no funds");
+  for (const run of (z.hunterRuns ?? []) as any[]) {
+    console.log(`\n== Anonymous claim sent with \`bun run zk:claim\` (tripwire ${run.tripwire.slice(0, 8)}, claimer ${run.claimer.slice(0, 8)})`);
+    await checkTx(run.claimTx);
+    const rs = (await read(run.tripwire, "status")) as any;
+    check(Array.isArray(rs) && rs[0] === "Frozen" && rs[1]?.[0] === "Claimed" && String(rs[1]?.[1]) === run.claimer, "fleet frozen by the claimer", j(rs));
+    check((await read(run.claimer, "is_spent", [sc.bytes(run.nullifierHash)])) === true, "nullifier hash spent", run.nullifierHash.slice(0, 12));
+    const got = (await read(tokens.XLM, "balance", [sc.addr(run.recipient)])) as bigint;
+    check(got >= BigInt(z.bounty), "bounty reached the recipient", `${run.recipient.slice(0, 8)} holds ${Number(got) / 1e7} XLM`);
+  }
+  const exe = (await server.getContractInstance(claimer)).executable as any;
+  const code = exe.type === "contractExecutableWasm" ? Buffer.from(exe.wasmHash.value as Uint8Array).toString("hex") : exe.type;
+  check(code === z.wasm.claimer, "claimer runs the recorded Wasm", code.slice(0, 12));
 }
 
 console.log(`\n${failed === 0 ? "ALL CHECKS PASSED" : `${failed} CHECK(S) FAILED`}`);

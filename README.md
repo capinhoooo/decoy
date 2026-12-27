@@ -351,6 +351,8 @@ sequenceDiagram
 | Wasm hashes | `tripwire` `967c0114…dc59`, `pool_v1` `5d7e6e3c…f6e5`, `pool_v2` `c93d304b…5d80`, `pool_frozen` `e9645af7…d886` |
 | Web | [decoy-web.decoy-backend.workers.dev](https://decoy-web.decoy-backend.workers.dev) (Cloudflare Workers) |
 | API | [decoy-api.decoy-backend.workers.dev/v1/verify](https://decoy-api.decoy-backend.workers.dev/v1/verify) (Cloudflare Workers with Cron Triggers, Neon Postgres through Hyperdrive; `docker compose up` runs both locally too) |
+| ZK anonymous claim (separate throwaway fleet) | `claim_anon` [`b82d2e03…`](https://stellar.expert/explorer/testnet/tx/b82d2e036f9038fd78e5a97648654b293d6c57fd437d33144f2a4ea60746ea13): a Noir UltraHonk zero-knowledge proof verified on chain, then the unchanged tripwire ran the exploit, froze the fleet as `Frozen(Claimed(claimer))` and paid 100 XLM to a new account; a relayer paid the fee, 118M of 400M instructions. Claimer `CDBI25ITCQBIBEBZQ2BALAQTLJU5REWUST5EXKIDJYNDQQUCWDV4R6ZY`, tripwire `CAZ224YPQRHZD2E2JVNITEQEL7KBZBNIUX3N3NLQTDU36FSLPNCFQKTT`. Design, costs and limits: [docs/zk-anonymous-claims.md](docs/zk-anonymous-claims.md) |
+| `bun run zk:rehearsal`, `bun run zk:claim` | Deploy a separate ZK fleet and claim it anonymously; `bun run verify` checks [`proofs/zk.json`](proofs/zk.json). Circuit tests: `cd zk/anon_claim && nargo test`; claimer tests: `(cd contracts && stellar contract build)`, then `cd zk/anon_claim_contract && stellar contract build && cargo test` (pinned nargo 1.0.0 and bb 6.1.0, see the doc) |
 | Rehearsal web and API | [decoy-rehearsal-web.decoy-backend.workers.dev](https://decoy-rehearsal-web.decoy-backend.workers.dev) and its API, pointed at a throwaway `bun run rehearsal` fleet so a live claim never touches the fleet in the proofs. Current fleet: tripwire `CBER2DBYLRTM4ZTT5IQGGRJYDKDQ4BHT6M64PWFHKQFAAWHVWVELQYRJ`, Armed on the vulnerable `pool_v1`, with a funded reference exploit `CAZYIWJFIN2STC6G5WJDXZSZDXUTXTOJORIZUUKYKKITOSH6P3R7L7TX`: commit and claim it from `/hunt` with any testnet wallet; the first successful claim pays 100 testnet XLM and freezes it. The previous fleet (`CAQMSWUTQQFMYFF4GVN3UNY3G2N67RQSLRAT5IVPT5W4RS5SG43VN665`) was frozen by the browser claim below |
 
 ## Live evidence
@@ -549,6 +551,7 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | Owner | An OpenZeppelin smart account needing ML-DSA-65 plus 2 of 3 Ed25519. All four testnet keys are held by one person for the demo; production would give each to a different holder. The ML-DSA verifier is [Manatee Wallet's](https://github.com/lightsail-network/manatee-wallet/tree/main/contracts/mldsa-verifier) (MIT, unaudited, reviewed here: stateless, no admin, Wasm `041be009…`). |
 | Front-running | Copying a deployed exploit or its Wasm is refused. A copier who rewrites the Wasm bytes and wins the apply order inside one ledger can still race. |
 | Security review | An AI security review during the hackathon, not a third-party audit. |
+| ZK anonymous claims | Built and claimed on a separate testnet fleet, not on the main fleet. The Noir verifier's ZK mode is beta (its audit covers version 0.1), the circuit and claimer are unaudited, and the testnet run shows the mechanics, not real unlinkability: one operator played every role and the anonymity set was three leaves. Browser proving and a relayer service are not built. |
 | Web and API | Hosted on Cloudflare Workers' free plan, against this testnet deployment; also run locally with `docker compose up`. |
 | Demo video | [youtu.be/2Hk14K-SV_w](https://youtu.be/2Hk14K-SV_w) (3:00), recorded 2026-12-27 on the deployed sites, with the Albedo signatures and each transaction shown in Stellar Lab. |
 
@@ -629,6 +632,7 @@ An AI security review found 2 High, 2 Medium, 1 Low and several informational fi
 | OpenZeppelin smart accounts (stellar-accounts v0.8.0, Smart Account Kit) | The tripwire's owner; `bun run govern`, `bun run govern:pq` |
 | ML-DSA post-quantum signatures (CAP-87, Protocol 30) | The owner's quorum requires an ML-DSA-65 signer |
 | Muxed addresses (CAP-84, Protocol 30) | `claim_to` pays the bounty to any G, M, C or W address; the demo claim paid an `M` address |
+| BN254 and Poseidon2 host functions (CAP-74, CAP-75, CAP-80) | The ZK claimer verifies a Noir UltraHonk proof with Nethermind's `ultrahonk_soroban_verifier` and keeps a Poseidon2 Merkle tree of hunter notes ([docs/zk-anonymous-claims.md](docs/zk-anonymous-claims.md)) |
 | Stellar CLI plugins | `stellar decoy` |
 | Albedo, xBull, MetaMask and more | Stellar Wallets Kit in the web |
 | Protocol 30 | soroban-sdk 30.0.0, CLI 30.1.0 |

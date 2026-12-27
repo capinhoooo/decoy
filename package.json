@@ -20,6 +20,8 @@
     "govern:pq": "cd scripts && bun src/govern-pq.ts",
     "rehearsal": "cd scripts && PROOFS_PATH=../proofs/rehearsal.json bun src/rehearsal.ts",
     "scene": "cd scripts && PROOFS_PATH=../proofs/rehearsal.json bun src/rehearsal-act.ts",
-    "owner-drill": "cd scripts && bun src/owner-drill.ts"
+    "owner-drill": "cd scripts && bun src/owner-drill.ts",
+    "zk:rehearsal": "cd scripts && PROOFS_PATH=../proofs/zk.json KEYS_PATH=../.decoy-zk-keys.json bun src/zk-rehearsal.ts",
+    "zk:claim": "cd scripts && PROOFS_PATH=../proofs/zk.json KEYS_PATH=../.decoy-zk-keys.json bun src/zk-claim.ts"
   }
 }

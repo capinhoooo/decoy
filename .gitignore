@@ -14,6 +14,7 @@
 !/scripts/
 !/proofs/
 !/docs/
+!/zk/
 
 # Build output and secrets inside allowed dirs
 target/

@@ -1,0 +1,33 @@
+[package]
+name = "anon-claim-contract"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Prototype: anonymous Decoy bounty claims with a Noir UltraHonk proof"
+
+# Own workspace: keeps the prototype and its lockfile out of contracts/, whose
+# tracked files feed the SEP-58 source archive of the deployed builds.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { version = "=30.0.0", features = ["alloc"] }
+soroban-poseidon = "=30.0.0"
+ultrahonk_soroban_verifier = "=0.2.0-beta.1"
+
+[dev-dependencies]
+soroban-sdk = { version = "=30.0.0", features = ["testutils", "alloc"] }
+stellar-strkey = "=1.0.0"
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true

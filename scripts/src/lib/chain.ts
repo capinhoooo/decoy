@@ -22,7 +22,8 @@ import { dirname, resolve } from "node:path";
 export const ROOT = resolve(import.meta.dir, "../../..");
 export const WASM_DIR = resolve(ROOT, "contracts/target/wasm32v1-none/release");
 export const PROOFS = process.env.PROOFS_PATH ?? resolve(ROOT, "proofs/testnet.json");
-export const KEYS = resolve(ROOT, ".decoy-keys.json");
+// KEYS_PATH lets a separate fleet (the ZK one) keep its own keys away from the main deploy keys.
+export const KEYS = process.env.KEYS_PATH ? resolve(process.env.KEYS_PATH) : resolve(ROOT, ".decoy-keys.json");
 
 export const RPC_URL = process.env.RPC_URL ?? "https://soroban-testnet.stellar.org";
 export const PASSPHRASE = process.env.NETWORK_PASSPHRASE ?? Networks.TESTNET;
