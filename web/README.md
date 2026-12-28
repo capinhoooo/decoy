@@ -38,6 +38,7 @@ TanStack Start with React 19, Tailwind 4, GSAP and Lenis. It reads the backend A
 | `/hunt` | Three steps, plugin commands, the hunter interface, every claim error with its fix, the browser hunt and the commitment calculator | [`routes/hunt.tsx`](src/routes/hunt.tsx) |
 | `/timeline` | The claim transaction told in three steps, live monitors, recent on-chain activity and the full lifecycle | [`routes/timeline.tsx`](src/routes/timeline.tsx) |
 | `/lp` | What liquidity providers keep when the fleet freezes, and the testnet proof | [`routes/lp.tsx`](src/routes/lp.tsx) |
+| `/zk/claim` | The whole anonymous claim in the browser: exploit, note, commit (the one wallet signature), relayer steps, proof, claim | [`routes/zk_.claim.tsx`](src/routes/zk_.claim.tsx) |
 | `/proofs` | Contracts, Wasm hashes, the Registry gate, drills, a live "Verified source" check from `/v1/verify`, every transaction | [`routes/proofs.tsx`](src/routes/proofs.tsx) |
 
 ## Wallet actions
@@ -121,7 +122,7 @@ What it covers, per page (`/`, `/fleet`, `/hunt`, `/timeline`, `/lp`, `/proofs`,
 - Page content against the same API the page read: tripwire and claimer ids in their shortened form, status, versions, pool rows, event and alert counts, claim transactions, the live verify checks, the commitment from the tripwire's own `commitment_of`.
 - `/zk`: the "Live from the API" chip, the nullifier checker (`Spent` for the recorded nullifier, `Not spent` for a random one, a message and no request for bad input), every copy button against the exact command, and the "From recorded proof" fallback with the API aborted.
 - Explorer links match `stellar.expert/explorer/testnet/(tx|contract|account)/...` with a valid id, and every external link carries `noopener noreferrer`.
-- Security: CSP with a restricted `script-src` (`'self'` and `'unsafe-inline'` only, which TanStack Start hydration needs), `X-Frame-Options: DENY`, `nosniff`, HSTS over https, no inline handlers, no foreign scripts, frames or cookies, no origin outside the allowlist, and `<img src=x onerror=alert(1)>` rejected in every input and never rendered.
+- Security: CSP with a restricted `script-src` (`'self'`, `'unsafe-inline'` for TanStack Start hydration and `'wasm-unsafe-eval'` for the prover; never `'unsafe-eval'`), `X-Frame-Options: DENY`, `nosniff`, HSTS over https, no inline handlers, no foreign scripts, frames or cookies, no origin outside the allowlist, and `<img src=x onerror=alert(1)>` rejected in every input and never rendered.
 
 Tests whose title starts with `@zk` need an API that serves `/v1/zk` and a web build with `/zk`. A deployment from before the ZK release fails them on purpose, so a redeploy is visible.
 
@@ -131,6 +132,7 @@ Tests whose title starts with `@zk` need an API that serves `/v1/zk` and a web b
 
 - Production responses carry a Content Security Policy ([`vite.config.ts`](vite.config.ts)): scripts only from this origin, network calls only to the API, Soroban RPC and Horizon, wallet icons from the Stellar Wallets Kit host, Albedo in its own frame, no `object`, no framing. Plus HSTS, `X-Frame-Options: DENY`, `nosniff` and a strict referrer policy.
 - Links to the explorer are built only from validated strkeys and 64 hex hashes ([`lib/explorer.ts`](src/lib/explorer.ts)), so injected values never become URLs.
+- The anonymous claim ([`/zk/claim`](src/routes/zk_.claim.tsx)) proves in a Web Worker with bb.js and noir_js. The Wasm, the SRS (hash pinned in [`lib/zk/assets.ts`](src/lib/zk/assets.ts)) and the reference exploit are served from `public/zk/`, so no third party sees a hunter prove. The note and a generated recipient key stay in the tab (`sessionStorage`) and are never sent anywhere. It needs no COOP or COEP: single-thread proving takes about a second.
 - The app never holds a key. Every write is simulated and signed by the wallet.
 - Salts stay in the browser; they are commitment salts, not keys.
 

@@ -100,6 +100,24 @@ export const errorGuide: Array<ErrorGuide> = [
   },
 ]
 
+// Claimer errors (zk/anon_claim_contract), shown for the browser commit.
+const anonErrors: Record<number, string> = {
+  300: 'InvalidPublicInputs',
+  301: 'NonCanonical',
+  302: 'UnknownRoot',
+  303: 'NotAnnounced',
+  304: 'RootTooNew',
+  305: 'RecipientMismatch',
+  306: 'ScopeMismatch',
+  307: 'ExploitMismatch',
+  308: 'NullifierUsed',
+  309: 'ProofRejected',
+  310: 'TreeFull',
+  311: 'InvalidLeaf',
+  312: 'InvalidVk',
+  313: 'NoUsableRoot',
+}
+
 export interface DecodedError {
   code: number | null
   name: string | null
@@ -118,6 +136,8 @@ export function decodeError(
   const m = CONTRACT_ERR.exec(raw)
   if (m?.[1]) {
     const code = Number(m[1])
+    const anon = anonErrors[code]
+    if (anon) return { code, name: anon, message: `#${code} ${anon}` }
     const table = code >= 1000 ? map.pool : map[scope]
     const name = table[String(code)] ?? null
     const hint = errorGuide.find((g) => g.code === code)

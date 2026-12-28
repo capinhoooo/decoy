@@ -13,6 +13,8 @@ const origin = (url: string | undefined) => {
  * CSP per the Stellar "Securing Web-Based Projects" checklist. Scripts load only
  * from this origin; inline scripts stay allowed for TanStack Start hydration.
  * Wallet icons come from stellar.creit.tech; Albedo signs in its own popup.
+ * 'wasm-unsafe-eval' lets the in-browser prover (bb.js, noir_js) compile WebAssembly; it
+ * does not allow eval() or new Function().
  */
 function csp(env: Partial<Record<string, string>>) {
   const connect = [
@@ -25,7 +27,7 @@ function csp(env: Partial<Record<string, string>>) {
   ].filter(Boolean)
   return [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline'",
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https://stellar.creit.tech",
     "font-src 'self' data:",

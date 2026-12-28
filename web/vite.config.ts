@@ -17,6 +17,18 @@ export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   const headers = securityHeaders(env, command === 'build')
   return {
+    // bb.js and noir_js ship Wasm and top-level await; they load only in the prover worker.
+    optimizeDeps: {
+      exclude: [
+        '@aztec-foundation/bb.js',
+        '@noir-lang/noirc_abi',
+        '@noir-lang/acvm_js',
+      ],
+    },
+    worker: {
+      format: 'es' as const,
+      plugins: () => [viteTsConfigPaths({ projects: ['./tsconfig.json'] })],
+    },
     plugins: [
       viteTsConfigPaths({ projects: ['./tsconfig.json'] }),
       tailwindcss(),

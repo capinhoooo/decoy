@@ -57,7 +57,7 @@ async function slot<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-async function read(
+export async function read(
   id: string,
   method: string,
   args: Array<xdr.ScVal> = [],

@@ -41,9 +41,9 @@ export default function HunterSteps() {
   return (
     <>
       <p className="mb-6 max-w-2xl">
-        Proving runs in the command line, on your machine. Browser proving is
-        not built. Roots and announcements expire after a day, so do steps 3 to
-        6 in one sitting.
+        These are the command line steps. The browser flow runs the same steps
+        in one tab, and you only sign the commit. Roots and announcements expire
+        after a day, so do steps 3 to 6 in one sitting.
       </p>
       <ol className="grid gap-6 lg:grid-cols-3">
         {steps.map((s, i) => (

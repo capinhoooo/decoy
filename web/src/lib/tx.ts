@@ -17,6 +17,8 @@ import { server, tripwireId } from '@/lib/rpc'
 export type ArgSpec = { t: 'address'; v: string } | { t: 'bytes'; v: string }
 
 export interface CallSpec {
+  /** Defaults to the tripwire. */
+  contract?: string
   method: string
   args: Array<ArgSpec>
 }
@@ -57,7 +59,10 @@ export async function prepareCall(
     networkPassphrase: Networks.TESTNET,
   })
     .addOperation(
-      new Contract(tripwireId).call(spec.method, ...spec.args.map(toScVal)),
+      new Contract(spec.contract ?? tripwireId).call(
+        spec.method,
+        ...spec.args.map(toScVal),
+      ),
     )
     .setTimeout(300)
     .build()

@@ -11,6 +11,13 @@ describe('decodeError', () => {
     const d = decodeError('Error(Contract, #1000)', localErrorMap)
     expect(d.name).toBe('EnforcedPause')
   })
+  it('names claimer codes, which never collide with the tripwire table', () => {
+    const d = decodeError('Error(Contract, #311)', localErrorMap)
+    expect(d).toMatchObject({ code: 311, name: 'InvalidLeaf' })
+    expect(decodeError('Error(Contract, #304)', localErrorMap).name).toBe(
+      'RootTooNew',
+    )
+  })
   it('explains auth failures and trims unknown errors', () => {
     expect(decodeError('Error(Auth, InvalidAction)', localErrorMap).name).toBe(
       'Auth',

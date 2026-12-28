@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useZk } from '@/hooks/queries'
 import { Card, PageShell, Pill } from '@/components/ui/Card'
+import { LinkButton } from '@/components/ui/Button'
 import { ExploreHeader, Section } from '@/components/ui/Explore'
 import { Claims, Events } from '@/components/zk/Activity'
 import Costs from '@/components/zk/Costs'
@@ -42,6 +43,19 @@ function ZkPage() {
         <Pill tone="white">Beta, no third-party audit</Pill>
         {chip}
       </ExploreHeader>
+
+      <Card className="mb-6 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="mb-1 text-2xl tracking-[-0.02em]">
+            Claim anonymously, in your browser
+          </h2>
+          <p className="max-w-2xl text-base leading-6">
+            Make a note, prove in a background worker and claim to a fresh
+            address. You sign one transaction, the commit.
+          </p>
+        </div>
+        <LinkButton to="/zk/claim">Start a claim</LinkButton>
+      </Card>
 
       <Card className="mb-14">
         <p className="max-w-3xl text-xl leading-8 text-abyss">

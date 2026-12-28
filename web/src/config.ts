@@ -5,6 +5,7 @@ export const config = {
   // TBD: set when the repository is public. Empty hides the GitHub button.
   repoUrl: '' as string,
   explorer: 'https://stellar.expert/explorer/testnet',
+  horizon: 'https://horizon-testnet.stellar.org',
   nav: [
     { to: '/fleet', label: 'Fleet' },
     { to: '/hunt', label: 'Hunt' },

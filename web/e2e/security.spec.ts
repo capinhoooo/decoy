@@ -21,11 +21,15 @@ for (const path of paths) {
     const csp = directives(h['content-security-policy'] ?? '')
     expect(csp.size, 'a Content-Security-Policy header').toBeGreaterThan(0)
     expect(csp.get('default-src')).toEqual(["'self'"])
-    // 'unsafe-inline' stays because TanStack Start hydrates through inline scripts; nothing remote or eval-like.
+    // 'unsafe-inline' stays because TanStack Start hydrates through inline scripts. 'wasm-unsafe-eval'
+    // only lets the prover compile WebAssembly; eval() and new Function() stay blocked.
     const script = csp.get('script-src') ?? []
     expect(script).toContain("'self'")
     for (const source of script)
-      expect(["'self'", "'unsafe-inline'"]).toContain(source)
+      expect(["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'"]).toContain(
+        source,
+      )
+    expect(script).not.toContain("'unsafe-eval'")
     expect(csp.get('object-src')).toEqual(["'none'"])
     expect(csp.get('base-uri')).toEqual(["'self'"])
     expect(csp.get('form-action')).toEqual(["'self'"])
