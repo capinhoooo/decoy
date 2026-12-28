@@ -45,7 +45,7 @@ export default function NullifierCheck() {
               setValue(e.target.value)
               setInvalid(null)
             }}
-            placeholder="0a50a9dd..."
+            placeholder="64 hex characters"
             autoComplete="off"
             spellCheck={false}
             aria-invalid={invalid ? true : undefined}

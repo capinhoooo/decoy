@@ -39,7 +39,7 @@ function ZkPage() {
     <PageShell>
       <ExploreHeader before="Anonymous" after="claims">
         <Pill tone="white">Stellar {view.network}</Pill>
-        <Pill tone="white">Beta, unaudited</Pill>
+        <Pill tone="white">Beta, no third-party audit</Pill>
         {chip}
       </ExploreHeader>
 

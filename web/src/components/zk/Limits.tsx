@@ -3,7 +3,7 @@ import { Kv } from '@/components/ui/Code'
 import { recorded } from '@/lib/zk'
 
 const notes = [
-  'The verifier is beta. ultrahonk_soroban_verifier 0.2.0-beta.1 is unaudited, and so are the claimer and the circuit.',
+  'The verifier is beta: ultrahonk_soroban_verifier 0.2.0-beta.1 is unaudited. The claimer and circuit had an internal security review, not a third-party audit.',
   'The testnet run shows the mechanics, not anonymity. One operator played every role, and the anonymity set was 3: the hunter\u2019s note and two fillers.',
   'A real fleet will see few hunters, so the set stays small. A claim also follows an announcement and the note precedes it, which leaks timing.',
   'This hides who found the bug, not the bug. The exploit still runs in public.',
