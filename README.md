@@ -6,7 +6,7 @@
 
 **On Stellar, the hack is the off switch.**
 
-Decoy is an on-chain bug bounty that is also a circuit breaker. A fleet of pools shares one executable through a CAP-85 tag. One pool is a funded decoy. A whitehat who breaks the decoy calls `claim`, and in that single transaction the exploit runs, the contract checks that only the decoy lost value, pays the bounty, and repoints the shared tag to a frozen build, so every pool in the fleet stops taking swaps and deposits while withdrawals stay open. Patches come back through a timelock and are applied only if the Stellar Registry lists the same Wasm hash. A permissionless keeper freezes the fleet if anyone drains a pool without claiming.
+Decoy is an on-chain bug bounty that is also a circuit breaker. A fleet of pools shares one executable through a CAP-85 tag. One pool is a funded decoy. A whitehat who breaks the decoy calls `claim`, and in that single transaction the exploit runs, the contract checks that only the decoy lost value, pays the bounty, and repoints the shared tag to a frozen build, so every pool in the fleet stops taking swaps and deposits while withdrawals stay open. Patches come back through a timelock and are applied only if the Stellar Registry lists the same Wasm hash. A permissionless keeper freezes the fleet if anyone drains a pool without claiming. Hunters who would rather not be named can [claim anonymously](docs/zk-anonymous-claims.md): a zero-knowledge proof made in the browser, one signed commit, and a relayer for the rest, with the bounty paid to a brand-new account.
 
 ![network](https://img.shields.io/badge/network-Stellar%20testnet-0B2A3D)
 ![protocol](https://img.shields.io/badge/protocol-30%20Bell-0B2A3D)
@@ -78,7 +78,7 @@ In plain terms:
 | Party | What they get |
 |---|---|
 | Protocol team | A bounty that cannot be withheld, an automatic fleet-wide stop on the first proven exploit, and a patch path that is public, delayed and Registry-checked. Optionally, a GitHub App files a private vulnerability report in your repo for each successful claim, with the exploit, the claim transaction and the events as the proof of concept ([setup](backend/README.md#github-vulnerability-reports)). |
-| Whitehat hunter | Payment by contract, front-running protection through commit and reveal, a CLI plugin, a reference exploit and a browser flow that simulates before sending. |
+| Whitehat hunter | Payment by contract, front-running protection through commit and reveal, a CLI plugin, a reference exploit and a browser flow that simulates before sending. If being named is a risk, an anonymous claim at [/zk/claim](https://decoy-web.decoy-backend.workers.dev/zk/claim): the proof is made in the browser, the hunter signs only a commit, and the bounty goes to a fresh address. |
 | Liquidity provider | Withdraw stays open on a frozen pool, proven on testnet (tx `e7a06393…`). |
 | Keeper (anyone) | `poke`, `trip_breach` and `bump` are permissionless; the backend runs them, and anyone can from the web or CLI. |
 | Anyone verifying | `bun run verify` reads public testnet RPC with no key and checks every claim in this README. |
@@ -680,6 +680,16 @@ Timeline and proofs: the claim transaction step by step, and every transaction o
 ![Timeline](docs/screenshots/timeline.png)
 
 ![Proofs](docs/screenshots/proofs.png)
+
+Anonymous claim from the browser, captured 2026-12-28 on the deployed site during the recorded run: the proof made in the page, the claim result, the same transaction in Stellar Lab, and the run on `/proofs`:
+
+![Proof made in the browser](docs/screenshots/zk-claim-proved.jpg)
+
+![Claim result](docs/screenshots/zk-claim-result.jpg)
+
+![anon_claimed in Stellar Lab](docs/screenshots/zk-lab-anon-claimed.jpg)
+
+![The browser claim on /proofs](docs/screenshots/proofs-zk-web.jpg)
 
 ## Disclaimers
 
