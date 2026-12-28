@@ -180,3 +180,25 @@ describe('Soroban.submit', () => {
     expect(fake.sentSeqs).toEqual([1001n]);
   });
 });
+
+describe('Soroban.spec', () => {
+  test('a spec load that never settles (its request ended) does not block the next caller', async () => {
+    const { spyOn } = await import('bun:test');
+    const { contract } = await import('@stellar/stellar-sdk');
+    const fake = { calls: 0 } as { calls: number; getContractWasmByContractId?: () => Promise<Buffer> };
+    fake.getContractWasmByContractId = () =>
+      fake.calls++ === 0 ? new Promise<Buffer>(() => {}) : Promise.resolve(Buffer.from([0]));
+    const parsed = {} as InstanceType<typeof contract.Spec>;
+    const fromWasm = spyOn(contract.Spec, 'fromWasm').mockReturnValue(parsed);
+    try {
+      const s = new Soroban(fake as unknown as rpc.Server, Networks.TESTNET, createLogger('silent'), 1);
+      void s.spec(TRIPWIRE);
+      const next = await Promise.race([s.spec(TRIPWIRE), Bun.sleep(300).then(() => 'hung')]);
+      expect(next).toBe(parsed);
+      expect(await s.spec(TRIPWIRE)).toBe(parsed);
+      expect(fake.calls).toBe(2);
+    } finally {
+      fromWasm.mockRestore();
+    }
+  });
+});

@@ -13,7 +13,7 @@
     "test:e2e": "cd web && bun run test:e2e",
     "keepalive": "cd scripts && bun src/keepalive.ts",
     "test:zk": "cd zk/anon_claim_contract && stellar contract build && cargo test --locked && cargo build --locked --quiet --profile witness --example zkwit && cd ../anon_claim && if command -v nargo >/dev/null; then nargo test; else echo 'nargo not installed: skipped the 12 circuit tests (noirup -v 1.0.0)'; fi",
-    "test": "bun run test:contracts && bun run test:zk && cd scripts && bun install --frozen-lockfile && bun run test && cd ../backend && bun install --frozen-lockfile && bun test && cd ../web && bun install --frozen-lockfile && bun run test",
+    "test": "bun run test:contracts && bun run test:zk && cd scripts && bun install --frozen-lockfile && bun run test && cd ../backend && bun install --frozen-lockfile && bun run test && cd ../web && bun install --frozen-lockfile && bun run test",
     "patch": "cd scripts && bun src/patch.ts",
     "keeper": "cd scripts && bun src/keeper.ts",
     "reproduce": "cd scripts && bun src/reproduce.ts",

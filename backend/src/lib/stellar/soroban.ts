@@ -122,7 +122,7 @@ const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
 
 /** Low-level Soroban access: simulation, signed submission, ledger entry reads. */
 export class Soroban implements FundingChain {
-  private readonly specs = new Map<string, Promise<contract.Spec>>();
+  private readonly specs = new Map<string, contract.Spec>();
   // One keeper account: serialize writes so concurrent jobs never reuse a sequence number.
   private writeChain: Promise<unknown> = Promise.resolve();
 
@@ -286,16 +286,17 @@ export class Soroban implements FundingChain {
   }
 
   /** Contract spec read from the deployed wasm; cached because a wasm never changes. */
-  spec(contractId: string): Promise<contract.Spec> {
-    let p = this.specs.get(contractId);
-    if (!p) {
-      p = withRetry(() => this.server.getContractWasmByContractId(contractId)).then((w) =>
-        contract.Spec.fromWasm(w),
-      );
-      p.catch(() => this.specs.delete(contractId));
-      this.specs.set(contractId, p);
-    }
-    return p;
+  /**
+   * Only settled specs are cached: on Workers a pending load belongs to the request that
+   * started it, and one cached across requests never settles for the next (a stuck isolate).
+   */
+  async spec(contractId: string): Promise<contract.Spec> {
+    const cached = this.specs.get(contractId);
+    if (cached) return cached;
+    const wasm = await withRetry(() => this.server.getContractWasmByContractId(contractId));
+    const spec = contract.Spec.fromWasm(wasm);
+    this.specs.set(contractId, spec);
+    return spec;
   }
 
   /**
