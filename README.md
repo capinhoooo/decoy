@@ -569,7 +569,7 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | Security review | An AI security review during the hackathon, not a third-party audit. |
 | ZK anonymous claims | Built and claimed on a separate testnet fleet, not on the main fleet. The Noir verifier's ZK mode is beta (its audit covers version 0.1), the circuit and claimer had an internal review but no third-party audit, and the testnet run shows the mechanics, not real unlinkability: one operator played every role and the anonymity set was three leaves. Browser proving and a relayer service are not built. |
 | Web and API | Hosted on Cloudflare Workers' free plan, against this testnet deployment; also run locally with `docker compose up`. |
-| Demo video | [youtu.be/2Hk14K-SV_w](https://youtu.be/2Hk14K-SV_w) (3:00), recorded 2026-12-27 on the deployed sites, with the Albedo signatures and each transaction shown in Stellar Lab. |
+| Demo video | [youtu.be/zpvUt5WAQ5I](https://youtu.be/zpvUt5WAQ5I) (3:00), recorded 2026-12-27 and 2026-12-28 on the deployed sites, with the Albedo signatures, the anonymous ZK claim made in the browser, and each transaction shown in Stellar Lab. |
 
 ## Security
 
