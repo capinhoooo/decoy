@@ -203,10 +203,10 @@ describe('recorded view', () => {
   })
   it('matches the measured numbers', () => {
     expect(view.limits).toMatchObject({
-      claimInstructions: 117_972_828,
+      claimInstructions: 117_838_752,
       instructionLimit: 400_000_000,
-      envelopeBytes: 10_396,
-      feeChargedStroops: '105851',
+      envelopeBytes: 10328,
+      feeChargedStroops: '110745',
     })
   })
   it('carries no XDR and no account roles', () => {

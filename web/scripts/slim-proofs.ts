@@ -34,6 +34,8 @@ slim('testnet', 'proofs', (p) => {
 // Keeps only what the /zk page renders: no XDR, no deployer, hunter or relayer accounts.
 slim('zk', 'zk', (p) => {
   for (const tx of p.transactions as Array<Tx>) stripXdr(tx)
+  // hunterRuns appears only after a `zk:claim --send`; a fresh zk:rehearsal has none.
+  p.hunterRuns ??= []
   for (const run of p.hunterRuns as Array<{ claimTx: Tx }>)
     stripXdr(run.claimTx)
   delete p.accounts

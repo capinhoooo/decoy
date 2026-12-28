@@ -59,8 +59,8 @@ describe('decodeZkEvent on real testnet claimer events', () => {
     expect(decoded.slice(0, 3).map((e) => e.data.index)).toEqual([0, 1, 2]);
     expect(decoded[1]!.data).toEqual({
       index: 1,
-      leaf: '23de1808291141c6dbeba01c307019a32459c53c3dd0332c3dac249f6425dc33',
-      root: '024a9547d388b765fab40310e65bfe0fc22b65b939e99e18c01927548588c323',
+      leaf: '087d0a0462a6b20f7bd3212b1d637d92d4cd69087ad89e77dcb295ebceb4c22b',
+      root: '1389036d94cf9f5ed3f04643247ba75073260466eb38cd1c6611ce5a82fdb352',
     });
     expect(decoded[2]!.data.root).toBe(zkProofs.zk.root);
     expect(decoded[1]!.txHash).toBe(zkProofs.zk.hunterCommitTx);
@@ -70,7 +70,7 @@ describe('decodeZkEvent on real testnet claimer events', () => {
     expect(decoded[3]!.data).toEqual({
       wasm_hash: zkProofs.wasm.exploit_demo,
       exploit: zkProofs.contracts.exploit,
-      ledger: 6474558,
+      ledger: 6482341,
     });
     expect(decoded[3]!.txHash).toBe(zkProofs.zk.announceTx);
   });
@@ -83,8 +83,8 @@ describe('decodeZkEvent on real testnet claimer events', () => {
       wasm_hash: zkProofs.wasm.exploit_demo,
     });
     expect(c.txHash).toBe(zkProofs.zk.claimTx);
-    expect(c.ledger).toBe(6474563);
-    expect(c.ts.toISOString()).toBe('2026-12-27T18:34:35.000Z');
+    expect(c.ledger).toBe(6482347);
+    expect(c.ts.toISOString()).toBe('2026-12-28T05:23:16.000Z');
   });
 
   test('rows are keyed zk:<claimer>, which is never a tripwire strkey', () => {
@@ -139,12 +139,12 @@ describe('zkFacts from proofs/zk.json', () => {
   test('limits come from the recorded claim_anon cost', () => {
     const f = zkFacts(zkProofs, CLAIMER);
     expect(f).toEqual({
-      deployLedger: 6474553,
+      deployLedger: 6482334,
       limits: {
-        claimInstructions: 117972828,
+        claimInstructions: 117838752,
         instructionLimit: INSTRUCTION_LIMIT,
-        envelopeBytes: 10396,
-        feeChargedStroops: '105851',
+        envelopeBytes: 10328,
+        feeChargedStroops: '110745',
       },
     });
   });
@@ -176,8 +176,8 @@ describe('ZK config', () => {
   test('both ids turn it on; the start ledger is optional', () => {
     expect(loadConfig({ ...base, ZK_CLAIMER_ID: CLAIMER, ZK_TRIPWIRE_ID: ZK_TRIPWIRE }).zk).toEqual(ZK);
     expect(
-      loadConfig({ ...base, ZK_CLAIMER_ID: CLAIMER, ZK_TRIPWIRE_ID: ZK_TRIPWIRE, ZK_START_LEDGER: '6474553' }).zk,
-    ).toEqual({ ...ZK, startLedger: 6474553 });
+      loadConfig({ ...base, ZK_CLAIMER_ID: CLAIMER, ZK_TRIPWIRE_ID: ZK_TRIPWIRE, ZK_START_LEDGER: '6482334' }).zk,
+    ).toEqual({ ...ZK, startLedger: 6482334 });
   });
 
   test('ids are checksum-checked contract strkeys', () => {
@@ -224,7 +224,7 @@ class FakeRpc {
 }
 
 describe('zk events indexer', () => {
-  const indexer = (rpc: FakeRpc, store: FakeStore, zk: ZkConfig = ZK, deployLedger: number | null = 6474553) =>
+  const indexer = (rpc: FakeRpc, store: FakeStore, zk: ZkConfig = ZK, deployLedger: number | null = 6482334) =>
     createZkEventsIndexer({ zk, deployLedger, soroban: rpc.soroban, store, log: silent });
 
   test('first run: from the deploy ledger, claimer filter only, own cursor', async () => {
@@ -233,7 +233,7 @@ describe('zk events indexer', () => {
     rpc.pages = [{ events: fx.events, cursor: fx.cursor }];
     await indexer(rpc, store)();
     expect(rpc.requests).toEqual([
-      { filters: [{ type: 'contract', contractIds: [CLAIMER] }], startLedger: 6474553, limit: 200 },
+      { filters: [{ type: 'contract', contractIds: [CLAIMER] }], startLedger: 6482334, limit: 200 },
     ]);
     expect(store.appended.map((e) => e.kind)).toEqual(['committed', 'committed', 'committed', 'announced', 'anon_claimed']);
     expect([...store.cursors.keys()]).toEqual([zkCursorId(CLAIMER)]);
@@ -286,7 +286,7 @@ describe('zk events indexer', () => {
     const { log, lines } = capturingLogger();
     rpc.oldest = 6_500_000;
     rpc.latest = 6_500_010;
-    await createZkEventsIndexer({ zk: ZK, deployLedger: 6474553, soroban: rpc.soroban, store, log })();
+    await createZkEventsIndexer({ zk: ZK, deployLedger: 6482334, soroban: rpc.soroban, store, log })();
     expect(rpc.requests[0]).toMatchObject({ startLedger: 6_500_000 });
     expect(lines.some((l) => String(l.msg).includes('outside RPC retention'))).toBe(true);
   });
@@ -375,7 +375,7 @@ class FakeSoroban {
   status: xdr.ScVal = xdr.ScVal.scvVec([
     sym('Frozen'),
     xdr.ScVal.scvVec([sym('Claimed'), new Address(CLAIMER).toScVal()]),
-    xdr.ScVal.scvU32(6474563),
+    xdr.ScVal.scvU32(6482347),
   ]);
   root: xdr.ScVal = b32(zkProofs.zk.root);
   spent = new Set([SPENT]);
@@ -448,10 +448,10 @@ describe('ZkService', () => {
       tripwire: ZK_TRIPWIRE,
       decoy: zkProofs.contracts.decoy,
       production: zkProofs.contracts.production,
-      status: { state: 'Frozen', reason: 'Claimed', by: CLAIMER, ledger: 6474563 },
+      status: { state: 'Frozen', reason: 'Claimed', by: CLAIMER, ledger: 6482347 },
       versions: [99, 99, 99],
       tree: { depth: 20, nextIndex: 3, latestRoot: zkProofs.zk.root },
-      limits: { claimInstructions: 117972828, instructionLimit: 400000000, envelopeBytes: 10396, feeChargedStroops: '105851' },
+      limits: { claimInstructions: 117838752, instructionLimit: 400000000, envelopeBytes: 10328, feeChargedStroops: '110745' },
     });
     expect(view.events.map((e) => e.kind)).toEqual(['anon_claimed', 'announced', 'committed', 'committed', 'committed']);
     expect(view.events[0]).not.toHaveProperty('contract');
@@ -461,8 +461,8 @@ describe('ZkService', () => {
         nullifierHash: SPENT,
         recipient: zkProofs.zk.recipient,
         wasmHash: zkProofs.wasm.exploit_demo,
-        ledger: 6474563,
-        ts: '2026-12-27T18:34:35.000Z',
+        ledger: 6482347,
+        ts: '2026-12-28T05:23:16.000Z',
         spent: true,
       },
     ]);

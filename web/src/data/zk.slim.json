@@ -1,12 +1,12 @@
 {
  "network": "testnet",
- "generatedAt": "2026-12-27T18:34:39.185Z",
+ "generatedAt": "2026-12-28T05:23:20.518Z",
  "contracts": {
-  "tripwire": "CAZ224YPQRHZD2E2JVNITEQEL7KBZBNIUX3N3NLQTDU36FSLPNCFQKTT",
-  "decoy": "CBQ3VYMZH3CSJ5ZWARVKCE67ADSHRYM5SZWHZVGJ5ZVUF42AFKQZXD6Q",
+  "tripwire": "CDJAZSFATL3YGUR6U7ETOZGLLLHULL5MZ75U3MPEYRHVLAR5MDV33R66",
+  "decoy": "CAV2SXLXOGVEKH5E6LS3OGAUKA4472W3NRSSSAQUQ6FNBSI3X76PBQJ4",
   "production": [
-   "CDZM3ACGWPRMJMDTN7ZYJYG5TZU33KIGTQHT4PWUPXKRP5LM42PPZQEW",
-   "CAWGW4UYYDIQCYTUMFNBFHN66D7IQY2HOFAQAGVIYHDQALDYPVUUAM3N"
+   "CDUIVB7IYCSZ4LXBGSGEYUR4L22ZN7HZDDWRT7SBKSCPEDH3ZAHYXWH3",
+   "CA732XHR2WSXAAQTOXDU2BDW7IAJHEVGLV3D5STK7O4WGNLMVNP3XFYD"
   ],
   "tokens": {
    "ZKA": "CBO3D6G5GLZHYSVFMKQZZF275VPEVPJRWCK6DTN6LPW5J7ON5KCRORQE",
@@ -14,12 +14,12 @@
    "XLM": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
   },
   "registry": "CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S",
-  "claimer": "CDBI25ITCQBIBEBZQ2BALAQTLJU5REWUST5EXKIDJYNDQQUCWDV4R6ZY",
-  "exploit": "CB5NZYSTCVL3IRDVBNOLPYVS2R6TYZCTYVBKRZDUGLFZFMAIOZBNKQSW"
+  "claimer": "CDZOQRGYXV3SSWECB3R4CHZNEQQ6DAXFTM2Y2ZFLIR3WTG2W3LQ476ZF",
+  "exploit": "CD5UBRSDBZJQV2LUH22NLGXIPCASCPVTIU6PUYTDXHTPELYISVCEEFZS"
  },
- "claimerDeployLedger": 6474553,
+ "claimerDeployLedger": 6482334,
  "tag": {
-  "owner": "CAZ224YPQRHZD2E2JVNITEQEL7KBZBNIUX3N3NLQTDU36FSLPNCFQKTT",
+  "owner": "CDJAZSFATL3YGUR6U7ETOZGLLLHULL5MZ75U3MPEYRHVLAR5MDV33R66",
   "name": "decoy-pool"
  },
  "wasm": {
@@ -27,22 +27,22 @@
   "pool_v1": "5d7e6e3c0929b473f9b92f26941f0634fe389b5227d1b0d08ecabd6d12cef6e5",
   "pool_frozen": "e9645af7e66470819b321a1af67fa9b537f0867a62f493c060930716cd51d886",
   "exploit_demo": "ba43bd4932adb5a45284ea9b45002fa1612716b9d22d92a0fb70066c9c778d0e",
-  "claimer": "456b35bec6a0bc29d36ac606352565f109d5feb8d5a67a685f9df3a0351af6b5"
+  "claimer": "a9c5314360f1aea310f7391fed9357edb032caedd3d62c4eedc7e6047b2ec5cd"
  },
  "bounty": "1000000000",
  "zk": {
-  "claimTx": "b82d2e036f9038fd78e5a97648654b293d6c57fd437d33144f2a4ea60746ea13",
-  "hunterCommitTx": "e7871ef6213a037d23002bf3df1f3eac2aa2459368cf5f2d0ed6af30451bf21c",
-  "announceTx": "8c0641a9db1915d19a5d46b70a23424ced41d04f24326040c3bcda6e1ed53c9d",
-  "recipient": "GBVO3HFCTIBRGCCNLAGBZ63VYZUBLBQOQM2YNIB43COFDL2U6GHXQWR6",
+  "claimTx": "e5dcae4a3542efd81cb72bd2a08df8701085a268a0703b5d4c241a8548229a78",
+  "hunterCommitTx": "754776f4f3a9b8bc3920a48ee5004642f537988528d4c4a978ea3dc12864e3b3",
+  "announceTx": "8141f12b6af83f07c6d29545520a17d549ec6a60a0acd5a3498eff7e8d79b0c0",
+  "recipient": "GDCM2M6Z3HGC7BO4BNDKGZXXFILQ7EXBFKJMUZ63FNFYOZC7NXMUXF5I",
   "recipientExistedBefore": false,
-  "root": "27e060de03086b9e323287b3882e1d9bd87c0a08f8066baf799f38b2f800f96d",
-  "nullifierHash": "0a50a9dd18ca838989fd4f995ae1ecbb8682c324018d15d6f12c1e43e5fb00d1",
+  "root": "15ad1aa4f2cc77d5f4701a5f9b28c0026f9f8b2fd663ed2edf7bec4df9a0e1c7",
+  "nullifierHash": "24ed8970e08438dcce5f07fb3ea5a5462f7b0ac057f5e541df28011a5f2b041e",
   "leafIndex": 1,
   "anonymitySet": 3,
   "proofBytes": 7616,
-  "claimEnvelopeBytes": 10396,
-  "proveMs": 5088,
+  "claimEnvelopeBytes": 10328,
+  "proveMs": 4137,
   "toolchain": {
    "nargo": "1.0.0",
    "bb": "6.1.0",
@@ -52,231 +52,216 @@
  "costs": [
   {
    "label": "deploy tripwire",
-   "minResourceFeeStroops": "157138",
-   "instructions": 2376339,
+   "minResourceFeeStroops": "198687",
+   "instructions": 2375923,
    "diskReadBytes": 0,
    "writeBytes": 1176,
    "readOnlyEntries": 3,
    "readWriteEntries": 3,
-   "hash": "c931887f93def89efcaa55050c6c40ab62aa0f181e6f8fd50a29943cf01f02ae",
-   "feeChargedStroops": "133652"
+   "hash": "528bb781b6c62fec42c423c1242847331c403accf737a9bc65cd7d436b8f695b",
+   "feeChargedStroops": "169781"
   },
   {
    "label": "upload claimer wasm",
-   "minResourceFeeStroops": "133105",
-   "instructions": 43059577,
+   "minResourceFeeStroops": "137775",
+   "instructions": 44595784,
    "diskReadBytes": 0,
    "writeBytes": 0,
    "readOnlyEntries": 1,
    "readWriteEntries": 0,
-   "hash": "19f3a3915a8bd0a1a53b46da031218503df5ff336604c5e9d51985cb8c7df8cb",
-   "feeChargedStroops": "118615"
+   "hash": "1d0425530e10a0abf56d25bbba7ae93a03b4904378a08f4fbd15e82a04259c53",
+   "feeChargedStroops": "122904"
   },
   {
    "label": "deploy claimer",
-   "minResourceFeeStroops": "488426",
-   "instructions": 24856351,
+   "minResourceFeeStroops": "308442",
+   "instructions": 24666503,
    "diskReadBytes": 0,
-   "writeBytes": 3864,
+   "writeBytes": 1888,
    "readOnlyEntries": 1,
-   "readWriteEntries": 2,
-   "hash": "9bc528c899208efa146f5cd89fb322b3eb8d9f04c9fdc81a6b00081bdc9afffb",
-   "feeChargedStroops": "423282"
+   "readWriteEntries": 1,
+   "hash": "7c122cc9db9803689cc70ab118d75d13d80c18c77de1204371f397ce9956af0d",
+   "feeChargedStroops": "265620"
   },
   {
    "label": "commit hunter note",
-   "minResourceFeeStroops": "20248",
-   "instructions": 24068339,
+   "minResourceFeeStroops": "20603",
+   "instructions": 24120049,
    "diskReadBytes": 0,
-   "writeBytes": 2084,
+   "writeBytes": 2120,
    "readOnlyEntries": 1,
    "readWriteEntries": 2,
-   "hash": "e7871ef6213a037d23002bf3df1f3eac2aa2459368cf5f2d0ed6af30451bf21c",
-   "feeChargedStroops": "15132"
+   "hash": "754776f4f3a9b8bc3920a48ee5004642f537988528d4c4a978ea3dc12864e3b3",
+   "feeChargedStroops": "24051"
   },
   {
    "label": "announce wasm hash",
-   "minResourceFeeStroops": "20967",
-   "instructions": 2523879,
+   "minResourceFeeStroops": "23770",
+   "instructions": 2645168,
    "diskReadBytes": 0,
    "writeBytes": 424,
-   "readOnlyEntries": 4,
+   "readOnlyEntries": 5,
    "readWriteEntries": 3,
-   "hash": "8c0641a9db1915d19a5d46b70a23424ced41d04f24326040c3bcda6e1ed53c9d",
-   "feeChargedStroops": "15072"
+   "hash": "8141f12b6af83f07c6d29545520a17d549ec6a60a0acd5a3498eff7e8d79b0c0",
+   "feeChargedStroops": "17546"
   },
   {
    "label": "claimer deploys exploit",
-   "minResourceFeeStroops": "22301",
-   "instructions": 1407083,
+   "minResourceFeeStroops": "25976",
+   "instructions": 1412896,
    "diskReadBytes": 0,
    "writeBytes": 104,
    "readOnlyEntries": 4,
    "readWriteEntries": 1,
-   "hash": "46d13b42ef89f18b6d3471110f01d3e6cb6bf856cf1246de01861e4b6f2bfcde",
-   "feeChargedStroops": "15783"
+   "hash": "0b170ea907840abe92e9d71098250101fadb675ffeed95215a1dc8bef7636cce",
+   "feeChargedStroops": "18979"
   },
   {
    "label": "claim_anon",
-   "minResourceFeeStroops": "116435",
-   "instructions": 117972828,
+   "minResourceFeeStroops": "122076",
+   "instructions": 117838752,
    "diskReadBytes": 0,
    "writeBytes": 2776,
-   "readOnlyEntries": 17,
+   "readOnlyEntries": 16,
    "readWriteEntries": 13,
-   "hash": "b82d2e036f9038fd78e5a97648654b293d6c57fd437d33144f2a4ea60746ea13",
-   "feeChargedStroops": "105851"
+   "hash": "e5dcae4a3542efd81cb72bd2a08df8701085a268a0703b5d4c241a8548229a78",
+   "feeChargedStroops": "110745"
   }
  ],
  "transactions": [
   {
    "label": "deploy tripwire",
-   "hash": "c931887f93def89efcaa55050c6c40ab62aa0f181e6f8fd50a29943cf01f02ae",
-   "ledger": 6474540,
-   "createdAt": "1798396360",
+   "hash": "528bb781b6c62fec42c423c1242847331c403accf737a9bc65cd7d436b8f695b",
+   "ledger": 6482322,
+   "createdAt": "1798435271",
    "status": "SUCCESS"
   },
   {
    "label": "deploy_fleet",
-   "hash": "8b8fb867e0af61be8234ab73b4ac7ec45278c2e9f90976174de6e11b0978865f",
-   "ledger": 6474541,
-   "createdAt": "1798396365",
+   "hash": "5da84b679af34f8536667b4057b8861cf5d4a147fb7455760591247f43ddf2e9",
+   "ledger": 6482323,
+   "createdAt": "1798435276",
    "status": "SUCCESS"
   },
   {
    "label": "fund bounty",
-   "hash": "9214218eb1cb22dfba14df63f9492bef07d4422adcf404a158821fce80c15a07",
-   "ledger": 6474543,
-   "createdAt": "1798396375",
+   "hash": "771e73dd57b70f5bae0689fa1860611587ea3531eba75821e3766967300a8667",
+   "ledger": 6482324,
+   "createdAt": "1798435281",
    "status": "SUCCESS"
   },
   {
    "label": "seed decoy",
-   "hash": "2dac07fa11959da8b428b5c06b76fc9163421cfd0b30f9a05ac364cde789c15f",
-   "ledger": 6474544,
-   "createdAt": "1798396380",
+   "hash": "6f0db5c4007fc9a6f83839f44702ba84f257dbdbbf16f0743310b79ad44a0e5e",
+   "ledger": 6482326,
+   "createdAt": "1798435291",
    "status": "SUCCESS"
   },
   {
    "label": "poke 0",
-   "hash": "8d4282e4b62c94f33e8ae232d9a6999be133ac1ee1e62d07ff832b8ccb6e3a8b",
-   "ledger": 6474545,
-   "createdAt": "1798396385",
+   "hash": "0455a073ca586c4009efe100f8e6d1ea6a7664582f89cbab3b45a2bb509892c3",
+   "ledger": 6482327,
+   "createdAt": "1798435296",
    "status": "SUCCESS"
   },
   {
    "label": "seed pool 1",
-   "hash": "40feb10cbf3713c7355e2163573823fd2c7f23dabea09c32865389ac133c4cae",
-   "ledger": 6474546,
-   "createdAt": "1798396390",
+   "hash": "740629c6078055a457721014ea64cd373f78117baffe1e1878d4655ec6bf8843",
+   "ledger": 6482328,
+   "createdAt": "1798435301",
    "status": "SUCCESS"
   },
   {
    "label": "poke 1",
-   "hash": "605dff00236bc605286f630ef1611f1983741c1a6dc6b0b08c202be6546006dc",
-   "ledger": 6474547,
-   "createdAt": "1798396395",
+   "hash": "42841bfd000bc4fb8e4e09f8670d76e0f1649460a9c48516e13d17116285358e",
+   "ledger": 6482329,
+   "createdAt": "1798435306",
    "status": "SUCCESS"
   },
   {
    "label": "seed pool 2",
-   "hash": "a28e0cfd11bf4bf314fe559be536cf1056b80aab47aa5dd72d43e9a612054f5f",
-   "ledger": 6474548,
-   "createdAt": "1798396400",
+   "hash": "6e87cd44a5821098b6f8855fc393fb48d6bb62f9778de9c1553bc970a984636b",
+   "ledger": 6482330,
+   "createdAt": "1798435311",
    "status": "SUCCESS"
   },
   {
    "label": "poke 2",
-   "hash": "be6620a99345d20d1abf7387f2dd6781a6a6ca23cb96f112d86df3ae2a8d0419",
-   "ledger": 6474549,
-   "createdAt": "1798396405",
+   "hash": "13f90bc5d2987693904eb432b3a46f3ce6f1ff0366c6bb6c983b7e2b204ee3f7",
+   "ledger": 6482331,
+   "createdAt": "1798435316",
    "status": "SUCCESS"
   },
   {
    "label": "upload claimer wasm",
-   "hash": "19f3a3915a8bd0a1a53b46da031218503df5ff336604c5e9d51985cb8c7df8cb",
-   "ledger": 6474551,
-   "createdAt": "1798396415",
+   "hash": "1d0425530e10a0abf56d25bbba7ae93a03b4904378a08f4fbd15e82a04259c53",
+   "ledger": 6482333,
+   "createdAt": "1798435326",
    "status": "SUCCESS"
   },
   {
    "label": "deploy claimer",
-   "hash": "9bc528c899208efa146f5cd89fb322b3eb8d9f04c9fdc81a6b00081bdc9afffb",
-   "ledger": 6474553,
-   "createdAt": "1798396425",
+   "hash": "7c122cc9db9803689cc70ab118d75d13d80c18c77de1204371f397ce9956af0d",
+   "ledger": 6482334,
+   "createdAt": "1798435331",
    "status": "SUCCESS"
   },
   {
    "label": "commit other leaf 0",
-   "hash": "e90020f93b12a67034bc0da60d01092b96f4e8f411ad6ac6eda03a6ec80b914d",
-   "ledger": 6474554,
-   "createdAt": "1798396430",
+   "hash": "a5cda148bea31fdb0dbc6171324e9f34875fd7ca2184507e3f25d21fa71ba4dd",
+   "ledger": 6482335,
+   "createdAt": "1798435336",
    "status": "SUCCESS"
   },
   {
    "label": "commit hunter note",
-   "hash": "e7871ef6213a037d23002bf3df1f3eac2aa2459368cf5f2d0ed6af30451bf21c",
-   "ledger": 6474555,
-   "createdAt": "1798396435",
+   "hash": "754776f4f3a9b8bc3920a48ee5004642f537988528d4c4a978ea3dc12864e3b3",
+   "ledger": 6482338,
+   "createdAt": "1798435351",
    "status": "SUCCESS"
   },
   {
    "label": "commit other leaf 2",
-   "hash": "13345d1598ed671cf56190a999a60713197a2a89d81476e1897e4396f712f917",
-   "ledger": 6474556,
-   "createdAt": "1798396440",
+   "hash": "2fb8736e6780b39d17a1e3d904d30a1d9b4c39667ceed6aa57e8c95eed4017f2",
+   "ledger": 6482339,
+   "createdAt": "1798435356",
    "status": "SUCCESS"
   },
   {
    "label": "announce wasm hash",
-   "hash": "8c0641a9db1915d19a5d46b70a23424ced41d04f24326040c3bcda6e1ed53c9d",
-   "ledger": 6474558,
-   "createdAt": "1798396450",
+   "hash": "8141f12b6af83f07c6d29545520a17d549ec6a60a0acd5a3498eff7e8d79b0c0",
+   "ledger": 6482341,
+   "createdAt": "1798435366",
    "status": "SUCCESS"
   },
   {
    "label": "claimer deploys exploit",
-   "hash": "46d13b42ef89f18b6d3471110f01d3e6cb6bf856cf1246de01861e4b6f2bfcde",
-   "ledger": 6474559,
-   "createdAt": "1798396455",
+   "hash": "0b170ea907840abe92e9d71098250101fadb675ffeed95215a1dc8bef7636cce",
+   "ledger": 6482342,
+   "createdAt": "1798435371",
    "status": "SUCCESS"
   },
   {
    "label": "fund exploit ZKA",
-   "hash": "919e3c68b82a2503553af6769b1011c2c46b025fc9f9938d24df8c50b632ffd4",
-   "ledger": 6474560,
-   "createdAt": "1798396460",
+   "hash": "06787ec38724391bd315b5e0e3ffded90a8a9fd87d07ac232a4cca225216b47e",
+   "ledger": 6482343,
+   "createdAt": "1798435376",
    "status": "SUCCESS"
   },
   {
    "label": "fund exploit ZKB",
-   "hash": "c29c0a290aa7582ea44985e61d1d8ce61f875a68d69774280a9dc0132e33481e",
-   "ledger": 6474561,
-   "createdAt": "1798396465",
+   "hash": "c3b94d8dd1c1ab1c8fb65a3edc5e919c7aafeaf185a190cb211caed153ea0c4a",
+   "ledger": 6482344,
+   "createdAt": "1798435381",
    "status": "SUCCESS"
   },
   {
    "label": "claim_anon",
-   "hash": "b82d2e036f9038fd78e5a97648654b293d6c57fd437d33144f2a4ea60746ea13",
-   "ledger": 6474563,
-   "createdAt": "1798396475",
+   "hash": "e5dcae4a3542efd81cb72bd2a08df8701085a268a0703b5d4c241a8548229a78",
+   "ledger": 6482347,
+   "createdAt": "1798435396",
    "status": "SUCCESS"
   }
  ],
- "hunterRuns": [
-  {
-   "tripwire": "CCJDTBTQZUYA6WDVKKTIBVZCSNI5SPVE3GOSIYABUWGFPRIH72SQBXSQ",
-   "claimer": "CBFJQ6OLOJM7DD3NLGWGXKWCQKH7LQWAEXHPILTTFUCXCYN4PA2I5H7Y",
-   "recipient": "GCI7D5FD2AE4X2JELEWC6CQZAOWQUAPMIWVZPJWEJPVKJGZKFLOVSL7I",
-   "nullifierHash": "2570fb4ca14ea0cc664b45d5d6031589a5a3c5ec0d1b844c93218e7ae6079585",
-   "anonymitySet": 3,
-   "claimTx": {
-    "label": "claim_anon",
-    "hash": "466d2a3205935cf7912844aba9eed68d1b2f7fb57d5764dccfdf42ddc51ee68e",
-    "ledger": 6474570,
-    "createdAt": "1798396510",
-    "status": "SUCCESS"
-   }
-  }
- ]
+ "hunterRuns": []
 }
