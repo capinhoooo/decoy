@@ -71,6 +71,7 @@ function init(env: Env) {
     db: rt.store,
     deployments: rt.deployments,
     zk: rt.zk,
+    relay: rt.relay,
     corsOrigins: config.corsOrigins,
     rateLimitMax: config.rateLimitMax,
     log: rt.log,

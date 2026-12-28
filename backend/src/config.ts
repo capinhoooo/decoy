@@ -136,6 +136,24 @@ const schema = z
     ),
     // First ledger worth indexing for the claimer; defaults to its deploy ledger in proofs/zk.json.
     ZK_START_LEDGER: opt(z.coerce.number().int().min(1).max(4_294_967_295).optional()),
+    // Relayer for anonymous claims (POST /v1/zk/relay/*); testnet only, off unless set.
+    ZK_RELAYER_SECRET: opt(
+      z
+        .string()
+        .refine((v) => StrKey.isValidEd25519SecretSeed(v), 'ZK_RELAYER_SECRET must be an S... seed')
+        .optional(),
+    ),
+    // The ZK fleet's admin, which issues its test tokens; only POST /v1/zk/relay/fund uses it.
+    ZK_FAUCET_SECRET: opt(
+      z
+        .string()
+        .refine((v) => StrKey.isValidEd25519SecretSeed(v), 'ZK_FAUCET_SECRET must be an S... seed')
+        .optional(),
+    ),
+    // Transactions per relay endpoint per UTC day, across every instance (counted in Postgres).
+    ZK_RELAY_DAILY_CAP: int(50, 1, 10_000),
+    // Refuse any relayed transaction whose simulated max fee is above this.
+    ZK_RELAY_MAX_FEE_XLM: int(100, 1, 100_000),
     KEEPER_ENABLED: bool(true),
     KEEPER_SECRET: opt(
       z
@@ -218,6 +236,29 @@ const schema = z
     if (c.ZK_START_LEDGER !== undefined && !c.ZK_CLAIMER_ID) {
       ctx.addIssue({ code: 'custom', path: ['ZK_START_LEDGER'], message: 'set without ZK_CLAIMER_ID' });
     }
+    for (const k of ['ZK_RELAYER_SECRET', 'ZK_FAUCET_SECRET'] as const) {
+      if (!c[k]) continue;
+      if (!c.ZK_CLAIMER_ID) ctx.addIssue({ code: 'custom', path: [k], message: 'set without ZK_CLAIMER_ID' });
+      if (c.NETWORK_PASSPHRASE !== Networks.TESTNET) {
+        ctx.addIssue({ code: 'custom', path: [k], message: 'the relayer runs on testnet only' });
+      }
+    }
+    if (c.ZK_FAUCET_SECRET && !c.ZK_RELAYER_SECRET) {
+      ctx.addIssue({ code: 'custom', path: ['ZK_FAUCET_SECRET'], message: 'set without ZK_RELAYER_SECRET' });
+    }
+    // One account per role: a shared account would race on sequence numbers and link the roles on chain.
+    const keys = [
+      ['ZK_RELAYER_SECRET', c.ZK_RELAYER_SECRET],
+      ['ZK_FAUCET_SECRET', c.ZK_FAUCET_SECRET],
+      ['KEEPER_SECRET', c.KEEPER_SECRET],
+    ] as const;
+    for (let i = 0; i < keys.length; i++) {
+      for (let j = i + 1; j < keys.length; j++) {
+        const [a, va] = keys[i]!;
+        const [b, vb] = keys[j]!;
+        if (va && va === vb) ctx.addIssue({ code: 'custom', path: [a], message: `must differ from ${b}` });
+      }
+    }
     const u = new URL(c.RPC_URL);
     const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
     if (u.protocol !== 'https:' && !local) {
@@ -263,6 +304,16 @@ export interface ZkConfig {
   tripwireId: string;
   /** ZK_START_LEDGER; null falls back to the claimer's deploy ledger, then RPC retention. */
   startLedger: number | null;
+  /** Relay endpoints; null (404 NOT_ENABLED) unless ZK_RELAYER_SECRET is set. */
+  relay: ZkRelayConfig | null;
+}
+
+export interface ZkRelayConfig {
+  relayerSecret: string;
+  /** Only the fund endpoint uses it; null turns that endpoint off. */
+  faucetSecret: string | null;
+  dailyCap: number;
+  maxFeeStroops: bigint;
 }
 
 export interface GithubConfig {
@@ -319,7 +370,19 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     github: githubConfig(c),
     zk:
       c.ZK_CLAIMER_ID && c.ZK_TRIPWIRE_ID
-        ? { claimerId: c.ZK_CLAIMER_ID, tripwireId: c.ZK_TRIPWIRE_ID, startLedger: c.ZK_START_LEDGER ?? null }
+        ? {
+            claimerId: c.ZK_CLAIMER_ID,
+            tripwireId: c.ZK_TRIPWIRE_ID,
+            startLedger: c.ZK_START_LEDGER ?? null,
+            relay: c.ZK_RELAYER_SECRET
+              ? {
+                  relayerSecret: c.ZK_RELAYER_SECRET,
+                  faucetSecret: c.ZK_FAUCET_SECRET ?? null,
+                  dailyCap: c.ZK_RELAY_DAILY_CAP,
+                  maxFeeStroops: BigInt(c.ZK_RELAY_MAX_FEE_XLM) * 10_000_000n,
+                }
+              : null,
+          }
         : null,
   };
 }

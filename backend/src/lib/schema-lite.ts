@@ -1,7 +1,8 @@
 // Fastify validator and serializer compilers that never generate code, for runtimes that forbid
 // eval (Cloudflare Workers). They cover the JSON Schema subset the routes use: flat querystrings
 // of string/integer with pattern, minimum, maximum, default, required, additionalProperties false,
-// and response schemas made of object properties, items and primitives.
+// JSON bodies of objects, arrays and strings (anyOf, length and item bounds), and response
+// schemas made of object properties, items and primitives.
 
 interface Schema {
   type?: string | string[];
@@ -14,6 +15,11 @@ interface Schema {
   maximum?: number;
   default?: unknown;
   enum?: unknown[];
+  minLength?: number;
+  maxLength?: number;
+  minItems?: number;
+  maxItems?: number;
+  anyOf?: Schema[];
 }
 
 type Result = { value: unknown } | { error: Error };
@@ -22,6 +28,10 @@ class ValidationError extends Error {
   validation = true;
   validationContext = 'querystring';
   statusCode = 400;
+}
+
+class BodyValidationError extends ValidationError {
+  override validationContext = 'body';
 }
 
 function fail(msg: string): Result {
@@ -96,4 +106,63 @@ function pick(s: Schema | undefined, v: unknown): unknown {
 /** serializerCompiler: keeps only the fields the response schema lists, like fast-json-stringify. */
 export function serializerCompiler({ schema }: { schema: Schema }) {
   return (data: unknown): string => JSON.stringify(pick(schema, data));
+}
+
+/** Why `v` does not match `s`, or null. No coercion: JSON bodies keep their types. */
+function bodyProblem(s: Schema, v: unknown, at: string): string | null {
+  if (s.anyOf) {
+    const ok = s.anyOf.some((alt) => bodyProblem(alt, v, at) === null);
+    return ok ? null : `${at} must match a schema in anyOf`;
+  }
+  switch (s.type) {
+    case 'object': {
+      if (typeof v !== 'object' || v === null || Array.isArray(v)) return `${at} must be object`;
+      const o = v as Record<string, unknown>;
+      const props = s.properties ?? {};
+      for (const k of s.required ?? []) {
+        if (!Object.hasOwn(o, k)) return `${at} must have required property '${k}'`;
+      }
+      for (const k of Object.keys(o)) {
+        if (!Object.hasOwn(props, k)) {
+          if (s.additionalProperties === false) return `${at} must NOT have additional properties`;
+          continue;
+        }
+        const p = bodyProblem(props[k] as Schema, o[k], `${at}/${k}`);
+        if (p) return p;
+      }
+      return null;
+    }
+    case 'array': {
+      if (!Array.isArray(v)) return `${at} must be array`;
+      if (s.minItems !== undefined && v.length < s.minItems) return `${at} must NOT have fewer than ${s.minItems} items`;
+      if (s.maxItems !== undefined && v.length > s.maxItems) return `${at} must NOT have more than ${s.maxItems} items`;
+      if (s.items) {
+        for (let i = 0; i < v.length; i++) {
+          const p = bodyProblem(s.items, v[i], `${at}/${i}`);
+          if (p) return p;
+        }
+      }
+      return null;
+    }
+    case 'string': {
+      if (typeof v !== 'string') return `${at} must be string`;
+      if (s.minLength !== undefined && v.length < s.minLength) return `${at} must NOT have fewer than ${s.minLength} characters`;
+      if (s.maxLength !== undefined && v.length > s.maxLength) return `${at} must NOT have more than ${s.maxLength} characters`;
+      if (s.pattern && !new RegExp(s.pattern, 'u').test(v)) return `${at} must match pattern "${s.pattern}"`;
+      return null;
+    }
+    default:
+      return `${at} has an unsupported schema`;
+  }
+}
+
+/**
+ * validatorCompiler for JSON request bodies, used by both the Fastify routes and the Worker
+ * router so a body is accepted or refused alike, with the same message, on both stacks.
+ */
+export function bodyValidatorCompiler({ schema }: { schema: unknown }) {
+  return (data: unknown): Result => {
+    const p = bodyProblem(schema as Schema, data, 'body');
+    return p ? { error: new BodyValidationError(p) } : { value: data };
+  };
 }

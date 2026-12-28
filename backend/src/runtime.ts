@@ -13,6 +13,7 @@ import { Soroban } from './lib/stellar/soroban.ts';
 import { StellarChain } from './services/chain.ts';
 import { PrismaEventStore } from './services/events-store.ts';
 import { ZkService } from './services/zk.ts';
+import { PrismaRelayStore, ZkRelayService } from './services/zk-relay.ts';
 import { NO_LIMITS, readZkProofs, zkFacts } from './lib/zk-proofs.ts';
 import { createEventsIndexer } from './workers/events.ts';
 import { createZkEventsIndexer, withZkPass } from './workers/zk-events.ts';
@@ -86,6 +87,12 @@ export function createRuntime(config: Config, deps: RuntimeDeps) {
     cacheTtlMs: config.cacheTtlMs,
     cacheStaleMs: config.cacheStaleMs,
   });
+  const relay = new ZkRelayService(zkCfg, {
+    server: soroban.server,
+    passphrase: config.networkPassphrase,
+    store: new PrismaRelayStore(prisma),
+    log,
+  });
   const zkIndexer = zkCfg
     ? createZkEventsIndexer({ zk: zkCfg, deployLedger: facts?.deployLedger ?? null, soroban, store, log })
     : null;
@@ -115,6 +122,7 @@ export function createRuntime(config: Config, deps: RuntimeDeps) {
     sink,
     chain,
     zk,
+    relay,
     reporter,
     // Reports run after each fleet tick, even a failed one, and before the ZK pass, whose
     // catch-up pages would otherwise use up a Worker's subrequests first; run() never throws.

@@ -25,6 +25,14 @@ export const REDACT_PATHS = [
   '*.GITHUB_APP_PRIVATE_KEY',
   'token',
   '*.token',
+  'relayerSecret',
+  '*.relayerSecret',
+  'faucetSecret',
+  '*.faucetSecret',
+  'ZK_RELAYER_SECRET',
+  '*.ZK_RELAYER_SECRET',
+  'ZK_FAUCET_SECRET',
+  '*.ZK_FAUCET_SECRET',
 ];
 
 // Last path segments of REDACT_PATHS, for runtimes where pino's redact (which compiles code) cannot run.

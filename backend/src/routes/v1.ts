@@ -15,6 +15,9 @@ import {
   nullifierParamsSchema,
   nullifierResponseSchema,
   proofs,
+  txParamsSchema,
+  txResponseSchema,
+  zkTx,
   zkLeaves,
   zkNullifier,
   zkResponseSchema,
@@ -25,6 +28,7 @@ import {
   type HandlerDeps,
   type LeavesQuery,
   type NullifierParams,
+  type TxParams,
 } from '../http/handlers.ts';
 
 type Opts = Omit<HandlerDeps, 'db'>;
@@ -106,6 +110,21 @@ export const v1Routes: FastifyPluginAsync<Opts> = async (app, deps) => {
     async (request, reply) => {
       const view = await zkNullifier(deps, request.params);
       reply.header('cache-control', 'public, max-age=5');
+      return view;
+    },
+  );
+
+  app.get<{ Params: TxParams }>(
+    '/zk/tx/:hash',
+    {
+      // Like the nullifier route: an IP next to a claim's tx hash would link them.
+      logLevel: 'warn',
+      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+      schema: { params: txParamsSchema, response: { 200: txResponseSchema } },
+    },
+    async (request, reply) => {
+      const view = await zkTx(deps, request.params);
+      reply.header('cache-control', 'no-store');
       return view;
     },
   );

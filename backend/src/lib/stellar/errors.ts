@@ -50,6 +50,7 @@ export const CLAIMER_ERRORS: Record<number, string> = {
   310: 'TreeFull',
   311: 'InvalidLeaf',
   312: 'InvalidVk',
+  313: 'NoUsableRoot',
 };
 
 /** A simulation or transaction that the network rejected. Retrying will not help. */

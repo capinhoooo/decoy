@@ -1,4 +1,5 @@
 import { rpc } from '@stellar/stellar-sdk';
+import { PublicError } from '../errors.ts';
 
 export interface RetryOptions {
   retries: number;
@@ -34,6 +35,8 @@ export function asError(err: unknown): Error {
  * params, unknown entries) are deterministic and are not.
  */
 export function isRetryable(err: unknown): boolean {
+  // Raised on purpose (a spent request budget); a retry would only raise it again.
+  if (err instanceof PublicError) return false;
   // Overload is reported as a JSON-RPC error ("preflight queue full; retry later"), yet it is transient.
   const message = (err as { message?: unknown } | null)?.message;
   if (typeof message === 'string' && /retry later|queue full|try again/i.test(message)) return true;

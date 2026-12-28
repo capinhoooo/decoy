@@ -3,9 +3,30 @@
 // rate limits and error bodies as app.ts.
 import { PublicError } from '../lib/errors.ts';
 import type { Logger } from '../lib/logger.ts';
-import { serializerCompiler, validatorCompiler } from '../lib/schema-lite.ts';
+import { bodyValidatorCompiler, serializerCompiler, validatorCompiler } from '../lib/schema-lite.ts';
 import {
+  RELAY_RATE_LIMIT,
+  UPLOAD_BODY_LIMIT,
   alertsQuerySchema,
+  announceResponseSchema,
+  claimResponseSchema,
+  deployResponseSchema,
+  fundResponseSchema,
+  isJsonContentType,
+  relayAnnounce,
+  relayClaim,
+  relayClaimBodySchema,
+  relayDeploy,
+  relayFund,
+  relayFundBodySchema,
+  relayHashBodySchema,
+  relayUpload,
+  relayUploadBodySchema,
+  txParamsSchema,
+  txResponseSchema,
+  unsupportedMediaType,
+  uploadResponseSchema,
+  zkTx,
   alertsResponseSchema,
   commitment,
   commitmentQuerySchema,
@@ -32,6 +53,11 @@ import {
   type HandlerDeps,
   type LeavesQuery,
   type NullifierParams,
+  type RelayClaimBody,
+  type RelayFundBody,
+  type RelayHashBody,
+  type RelayUploadBody,
+  type TxParams,
 } from './handlers.ts';
 
 export interface RouterOptions extends HandlerDeps {
@@ -45,9 +71,12 @@ export interface RouterOptions extends HandlerDeps {
 interface Route {
   limit?: number;
   cache?: string;
-  run(query: Record<string, unknown>, params: Record<string, unknown>): Promise<{ status?: number; body: unknown }>;
+  run(query: Record<string, unknown>, params: Record<string, unknown>, body: unknown): Promise<{ status?: number; body: unknown }>;
   query?: (data: unknown) => { value: unknown } | { error: Error };
   params?: (data: unknown) => { value: unknown } | { error: Error };
+  /** POST routes: a JSON body checked with the same validator Fastify uses for them. */
+  body?: (data: unknown) => { value: unknown } | { error: Error };
+  bodyLimit?: number;
   serialize?: (data: unknown) => string;
 }
 
@@ -75,12 +104,73 @@ const SECURITY_HEADERS: Record<string, string> = {
 };
 
 const WINDOW_MS = 60_000;
+// Fastify's default bodyLimit.
+const BODY_LIMIT = 16 * 1024;
+
+// Fastify's own replies for bodies its JSON parser refuses (content-type-parser.js, secure-json-parse).
+const BODY_TOO_LARGE = { statusCode: 413, code: 'FST_ERR_CTP_BODY_TOO_LARGE', message: 'Request body is too large' };
+const EMPTY_JSON = {
+  statusCode: 400,
+  code: 'FST_ERR_CTP_EMPTY_JSON_BODY',
+  message: "Body cannot be empty when content-type is set to 'application/json'",
+};
+const INVALID_JSON = {
+  statusCode: 400,
+  code: 'FST_ERR_CTP_INVALID_JSON_BODY',
+  message: "Body is not valid JSON but content-type is set to 'application/json'",
+};
+
+class BodyError extends Error {
+  constructor(readonly reply: { statusCode: number; code: string; message: string }) {
+    super(reply.message);
+  }
+}
+
+/** The body as text, refused past `limit` bytes without buffering the rest. */
+async function readBody(req: Request, limit: number): Promise<string> {
+  const declared = Number(req.headers.get('content-length') ?? NaN);
+  if (declared > limit) throw new BodyError(BODY_TOO_LARGE);
+  if (!req.body) return '';
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      throw new BodyError(BODY_TOO_LARGE);
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/** JSON.parse that refuses __proto__ and constructor.prototype keys, as Fastify does (secure-json-parse). */
+function parseJson(text: string): unknown {
+  if (text === '') throw new BodyError(EMPTY_JSON);
+  let poisoned = false;
+  let value: unknown;
+  try {
+    value = JSON.parse(text, (key, v: unknown) => {
+      if (key === '__proto__') poisoned = true;
+      else if (key === 'constructor' && typeof v === 'object' && v !== null && Object.hasOwn(v, 'prototype')) poisoned = true;
+      return v;
+    });
+  } catch {
+    throw new BodyError(INVALID_JSON);
+  }
+  if (poisoned) throw new BodyError(INVALID_JSON);
+  return value;
+}
 
 export function createFetchRouter(o: RouterOptions): (req: Request) => Promise<Response> {
   const now = o.now ?? Date.now;
   const hits = new Map<string, { count: number; reset: number }>();
   const v = (schema: object) => validatorCompiler({ schema });
   const s = (schema: object) => serializerCompiler({ schema });
+  const b = (schema: object) => bodyValidatorCompiler({ schema });
 
   const routes: Record<string, Route> = {
     '/health': {
@@ -123,6 +213,23 @@ export function createFetchRouter(o: RouterOptions): (req: Request) => Promise<R
     },
   };
 
+  // POST /v1/zk/relay/*: each call can cost the relayer a fee, so 6 a minute per client and route.
+  const relay = (schema: object, response: object, run: (body: never) => Promise<{ status: number; body: unknown }>, bodyLimit?: number): Route => ({
+    limit: RELAY_RATE_LIMIT,
+    cache: 'no-store',
+    body: b(schema),
+    bodyLimit,
+    serialize: s(response),
+    run: (_q, _p, body) => run(body as never),
+  });
+  const postRoutes: Record<string, Route> = {
+    '/v1/zk/relay/announce': relay(relayHashBodySchema, announceResponseSchema, (x: RelayHashBody) => relayAnnounce(o, x)),
+    '/v1/zk/relay/upload': relay(relayUploadBodySchema, uploadResponseSchema, (x: RelayUploadBody) => relayUpload(o, x), UPLOAD_BODY_LIMIT),
+    '/v1/zk/relay/deploy': relay(relayHashBodySchema, deployResponseSchema, (x: RelayHashBody) => relayDeploy(o, x)),
+    '/v1/zk/relay/fund': relay(relayFundBodySchema, fundResponseSchema, (x: RelayFundBody) => relayFund(o, x)),
+    '/v1/zk/relay/claim': relay(relayClaimBodySchema, claimResponseSchema, (x: RelayClaimBody) => relayClaim(o, x)),
+  };
+
   const paramRoutes: ParamRoute[] = [
     {
       prefix: '/v1/zk/nullifier/',
@@ -136,16 +243,27 @@ export function createFetchRouter(o: RouterOptions): (req: Request) => Promise<R
         run: async (_q, p) => ({ body: await zkNullifier(o, p as unknown as NullifierParams) }),
       },
     },
+    {
+      prefix: '/v1/zk/tx/',
+      name: 'hash',
+      route: {
+        limit: 20,
+        cache: 'no-store',
+        params: v(txParamsSchema),
+        serialize: s(txResponseSchema),
+        run: async (_q, p) => ({ body: await zkTx(o, p as unknown as TxParams) }),
+      },
+    },
   ];
 
-  /** Exact routes first; a param route matches one non-empty segment after its prefix. */
+  /** Exact routes first; a param route matches one segment after its prefix, empty included, like find-my-way. */
   function match(pathname: string): { key: string; route: Route; raw?: Record<string, string> } | null {
     const exact = routes[pathname];
     if (exact) return { key: pathname, route: exact };
     for (const p of paramRoutes) {
       if (!pathname.startsWith(p.prefix)) continue;
       const seg = pathname.slice(p.prefix.length);
-      if (!seg || seg.includes('/')) return null;
+      if (seg.includes('/')) return null;
       return { key: `${p.prefix}:${p.name}`, route: p.route, raw: { [p.name]: seg } };
     }
     return null;
@@ -191,7 +309,7 @@ export function createFetchRouter(o: RouterOptions): (req: Request) => Promise<R
 
     if (req.method === 'OPTIONS') {
       if (h.has('access-control-allow-origin')) {
-        h.set('access-control-allow-methods', 'GET, HEAD, OPTIONS');
+        h.set('access-control-allow-methods', 'GET, HEAD, POST, OPTIONS');
         h.set('access-control-max-age', '600');
         const asked = req.headers.get('access-control-request-headers');
         if (asked) h.set('access-control-allow-headers', asked);
@@ -199,7 +317,13 @@ export function createFetchRouter(o: RouterOptions): (req: Request) => Promise<R
       return new Response(null, { status: 204, headers: h });
     }
 
-    const m = req.method === 'GET' || head ? match(url.pathname) : null;
+    const post = req.method === 'POST';
+    const postRoute = post ? postRoutes[url.pathname] : undefined;
+    const m = postRoute
+      ? { key: `POST ${url.pathname}`, route: postRoute }
+      : req.method === 'GET' || head
+        ? match(url.pathname)
+        : null;
     const route = m?.route;
     const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
     const limit = route?.limit ?? o.rateLimitMax;
@@ -210,6 +334,22 @@ export function createFetchRouter(o: RouterOptions): (req: Request) => Promise<R
     if (!route) return json(404, error(404, 'NOT_FOUND', 'Route not found'), h, head);
 
     try {
+      let input: unknown;
+      if (route.body) {
+        if (!isJsonContentType(req.headers.get('content-type'))) {
+          h.set('cache-control', 'no-store');
+          return json(415, JSON.stringify(unsupportedMediaType()), h, head);
+        }
+        try {
+          input = parseJson(await readBody(req, route.bodyLimit ?? BODY_LIMIT));
+        } catch (e) {
+          if (e instanceof BodyError) return json(e.reply.statusCode, JSON.stringify(e.reply), h, head);
+          throw e;
+        }
+        const r = route.body(input);
+        if ('error' in r) return json(400, error(400, 'FST_ERR_VALIDATION', r.error.message), h, head);
+        input = r.value;
+      }
       let query: Record<string, unknown> = {};
       if (route.query) {
         const raw: Record<string, string | string[]> = {};
@@ -237,7 +377,7 @@ export function createFetchRouter(o: RouterOptions): (req: Request) => Promise<R
         if ('error' in r) return json(400, error(400, 'FST_ERR_VALIDATION', r.error.message), h, head);
         params = r.value as Record<string, unknown>;
       }
-      const out = await route.run(query, params);
+      const out = await route.run(query, params, input);
       if (route.cache) h.set('cache-control', route.cache);
       const body = route.serialize ? route.serialize(out.body) : JSON.stringify(out.body);
       return json(out.status ?? 200, body, h, head);

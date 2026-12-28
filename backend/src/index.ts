@@ -75,6 +75,9 @@ log.info(
     corsOrigins: config.corsOrigins,
     alertWebhook: config.alertWebhookUrl ? new URL(config.alertWebhookUrl).origin : null,
     alertWebhookSigned: Boolean(config.alertWebhookSecret),
+    // Public keys only.
+    zkRelayer: rt.relay.accounts.relayer,
+    zkFaucet: rt.relay.accounts.faucet,
   },
   d ? 'decoy backend ready' : 'decoy backend ready, tripwire not deployed yet',
 );

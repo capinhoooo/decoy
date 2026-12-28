@@ -22,6 +22,7 @@ import {
   FakeChain,
   FakeDeployments,
   FakeEvents,
+  FakeRelay,
   FakeStore,
   FakeZk,
   HUNTER,
@@ -36,7 +37,7 @@ const CLAIMER = fx.claimer;
 const ZK_TRIPWIRE = fx.tripwire;
 const SPENT = zkProofs.zk.nullifierHash;
 const UNSPENT = '11'.repeat(32);
-const ZK: ZkConfig = { claimerId: CLAIMER, tripwireId: ZK_TRIPWIRE, startLedger: null };
+const ZK: ZkConfig = { claimerId: CLAIMER, tripwireId: ZK_TRIPWIRE, startLedger: null, relay: null };
 const KEY = zkEventsKey(CLAIMER);
 
 type Raw = (typeof fx.events)[number];
@@ -641,6 +642,7 @@ describe('nullifier lookups stay out of the logs', () => {
       db: events,
       deployments: new FakeDeployments(),
       zk,
+      relay: new FakeRelay(),
     });
     await app.inject({ url: `/v1/zk/nullifier/${UNSPENT}`, remoteAddress: '203.0.113.7' });
     await app.inject({ url: '/v1/zk', remoteAddress: '203.0.113.7' });
@@ -662,6 +664,7 @@ describe('nullifier lookups stay out of the logs', () => {
       db: events,
       deployments: new FakeDeployments(),
       zk,
+      relay: new FakeRelay(),
       corsOrigins: [],
       rateLimitMax: 100,
       log,

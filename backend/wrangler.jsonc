@@ -1,6 +1,9 @@
 // Cloudflare Workers: the API (cloudflare/worker.ts) plus the scheduled jobs as Cron Triggers.
 // DATABASE_URL is a secret (wrangler secret put DATABASE_URL), never a var. Queries go through the
 // Hyperdrive binding, created with `wrangler hyperdrive create` from the same URL.
+// The ZK relayer (backend/README.md#zk-relayer) is off until its keys are set, also as secrets and
+// never as vars: `wrangler secret put ZK_RELAYER_SECRET`, and for the testnet faucet
+// `wrangler secret put ZK_FAUCET_SECRET`. ZK_RELAY_DAILY_CAP and ZK_RELAY_MAX_FEE_XLM may be vars.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "decoy-api",

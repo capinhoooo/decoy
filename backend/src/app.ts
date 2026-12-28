@@ -12,9 +12,11 @@ import { PublicError } from './lib/errors.ts';
 import type { Logger } from './lib/logger.ts';
 import { healthRoutes } from './routes/health.ts';
 import { v1Routes } from './routes/v1.ts';
+import { zkRelayRoutes } from './routes/zk-relay.ts';
 import type { ChainReader } from './services/chain.ts';
 import type { AlertReader, Database, EventStore } from './services/events-store.ts';
 import type { ZkReader } from './services/zk.ts';
+import type { ZkRelayer } from './services/zk-relay.ts';
 
 export type AppConfig = Pick<
   Config,
@@ -30,6 +32,7 @@ export interface AppDeps {
   db: Database;
   deployments: DeploymentSource;
   zk: ZkReader;
+  relay: ZkRelayer;
 }
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
@@ -55,7 +58,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
   await app.register(cors, {
     origin: deps.config.corsOrigins,
-    methods: ['GET', 'HEAD', 'OPTIONS'],
+    methods: ['GET', 'HEAD', 'POST', 'OPTIONS'],
     maxAge: 600,
   });
   await app.register(rateLimit, {
@@ -97,7 +100,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     alerts: deps.alerts,
     deployments: deps.deployments,
     zk: deps.zk,
+    relay: deps.relay,
   });
+  await app.register(zkRelayRoutes, { prefix: '/v1/zk/relay', relay: deps.relay });
 
   return app;
 }
@@ -110,6 +115,7 @@ export function buildRuntimeApp(rt: {
   store: EventStore & AlertReader & Database;
   deployments: DeploymentSource;
   zk: ZkReader;
+  relay: ZkRelayer;
 }): Promise<FastifyInstance> {
   return buildApp({
     config: rt.config,
@@ -120,6 +126,7 @@ export function buildRuntimeApp(rt: {
     db: rt.store,
     deployments: rt.deployments,
     zk: rt.zk,
+    relay: rt.relay,
   });
 }
 

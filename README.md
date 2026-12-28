@@ -474,7 +474,7 @@ cd web && cp .env.example .env && bun install && bun run dev
 ### Checks
 
 ```sh
-bun run test       # contracts (49), ZK claimer (24) and circuit (12), scripts (28), backend (377), web (39)
+bun run test       # contracts (49), ZK claimer (24) and circuit (12), scripts (28), backend (474), web (39)
 bun run verify     # every on-chain claim, public RPC only
 bun run test:e2e   # real Chromium against a running stack or the live site, not part of `bun run test` ([web/README.md](web/README.md#end-to-end-tests))
 bun run reproduce  # SEP-58: rebuild in the pinned image, compare with the deployed hashes
@@ -533,7 +533,7 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | 2 | All pools share one executable | `curl -s $API/v1/fleet \| jq -c '.pools[].executable.type'` | `"externalRef"` three times |
 | 3 | The fleet is armed and identical | `curl -s $API/v1/status \| jq -c '{state: .status.state, identical}'` | `{"state":"armed","identical":true}` |
 | 4 | The claim paid and froze in one transaction | open tx [`55f7013d…`](https://stellar.expert/explorer/testnet/tx/55f7013d14b39c36a618050e28e54618ddd7c9935027723a4a7925d846df961a) | one `invoke_host_function`, successful |
-| 5 | Tests pass | `bun run test` | 49 contract, 36 ZK, 28 scripts, 377 backend, 39 web |
+| 5 | Tests pass | `bun run test` | 49 contract, 36 ZK, 28 scripts, 474 backend, 39 web |
 | 6 | The CLI plugin reads the fleet | `stellar decoy status` | `status "Armed"`, `fleet 3 pools on tag "decoy-pool"` |
 | 7 | The reference exploit builds | `stellar decoy scaffold my-exploit && cd my-exploit && stellar contract build` | 3,169 byte Wasm |
 | 8 | The live code is this repo's build and the Registry's latest | `curl -s $API/v1/verify \| jq .verified` | `true` |
@@ -639,7 +639,7 @@ An AI security review found 2 High, 2 Medium, 1 Low and several informational fi
 | Working product (30) | One command runs the API and web against a live testnet deployment; `bun run verify` checks every on-chain claim with no key; 529 tests pass. |
 | Innovation (25) | The CAP-85 tag is used as a kill switch: the transaction that proves an exploit also pays for it and stops every copy of the code. Commit and reveal stops copied claims. Fleet upgrades alone are not new in this hackathon; Decoy builds on them. |
 | Market fit (25) | For Soroban protocols that run many copies of one contract (pools, vaults, smart accounts) and for whitehats who want payment without negotiation. Hunters get a CLI plugin and a browser flow. |
-| Code quality (20) | 49 contract tests, 36 ZK tests (claimer and circuit), 28 scripts tests (ZK hunter tooling), 377 backend tests, 39 web tests, clippy with warnings denied, and a STRIDE threat model (see [Security](#security)). |
+| Code quality (20) | 49 contract tests, 36 ZK tests (claimer and circuit), 28 scripts tests (ZK hunter tooling), 474 backend tests, 39 web tests, clippy with warnings denied, and a STRIDE threat model (see [Security](#security)). |
 
 ### 2026 features used
 

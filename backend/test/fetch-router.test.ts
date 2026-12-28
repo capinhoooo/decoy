@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { createFetchRouter } from '../src/http/fetch-router.ts';
 import { createLogger } from '../src/lib/logger.ts';
 import type { ZkView } from '../src/services/zk.ts';
-import { FakeChain, FakeDeployments, FakeEvents, FakeZk, HUNTER, makeApp, testConfig, TRIPWIRE, contractId } from './helpers.ts';
+import { FakeChain, FakeDeployments, FakeEvents, FakeRelay, FakeZk, HUNTER, makeApp, testConfig, TRIPWIRE, contractId } from './helpers.ts';
 
 const EXPLOIT = 'CB536TLBYL5YUQDQY2KTDVIJYSIG7K6REHSR3PF2C6BBXY3M7SLWWBO5';
 const SALT = 'ab'.repeat(32);
@@ -84,6 +84,7 @@ async function pair(
     db: events,
     deployments,
     zk,
+    relay: new FakeRelay(),
     corsOrigins: testConfig.corsOrigins,
     rateLimitMax: testConfig.rateLimitMax,
     log: createLogger('silent'),
@@ -215,7 +216,7 @@ describe('fetch router matches the Fastify app', () => {
       new Request('http://api.test/v1/status', { method: 'OPTIONS', headers: { origin: 'http://localhost:3200' } }),
     );
     expect(pre.status).toBe(204);
-    expect(pre.headers.get('access-control-allow-methods')).toBe('GET, HEAD, OPTIONS');
+    expect(pre.headers.get('access-control-allow-methods')).toBe('GET, HEAD, POST, OPTIONS');
   });
 
   test('commitment is limited to 20 a minute per client, then resets', async () => {

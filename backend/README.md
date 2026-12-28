@@ -11,7 +11,7 @@ Bun, Fastify 5 and Prisma 7 on Postgres. Every write it makes (`poke`, `trip_bre
 ![runtime](https://img.shields.io/badge/runtime-Bun%201.4.4-0B2A3D)
 ![api](https://img.shields.io/badge/Fastify-5.12.10-1E7EA0)
 ![db](https://img.shields.io/badge/Prisma-7.10.1-1E7EA0)
-![tests](https://img.shields.io/badge/tests-350%20passing-4DB6D6)
+![tests](https://img.shields.io/badge/tests-474%20passing-4DB6D6)
 
 [Root README](../README.md)
 
@@ -21,6 +21,7 @@ Bun, Fastify 5 and Prisma 7 on Postgres. Every write it makes (`poke`, `trip_bre
 
 - [What runs](#what-runs)
 - [API](#api)
+- [ZK relayer](#zk-relayer)
 - [Workers](#workers)
 - [Alerts](#alerts)
 - [GitHub vulnerability reports](#github-vulnerability-reports)
@@ -45,7 +46,7 @@ Bun, Fastify 5 and Prisma 7 on Postgres. Every write it makes (`poke`, `trip_bre
 
 ## API
 
-All routes are `GET`. Responses set `cache-control: public, max-age=5` where the data is a chain read.
+Routes are `GET` except the [ZK relayer](#zk-relayer)'s `POST /v1/zk/relay/*`. Responses set `cache-control: public, max-age=5` where the data is a chain read.
 
 | Route | What | Example |
 |---|---|---|
@@ -62,7 +63,49 @@ All routes are `GET`. Responses set `cache-control: public, max-age=5` where the
 | `/v1/zk/nullifier/:hash` | `is_spent(hash)` on the claimer; `hash` is 64 lowercase hex, anything else is a 400. 20 a minute per IP | `{"nullifierHash":"0a50…","spent":true}` |
 | `/v1/zk/leaves` | Every indexed `committed` leaf of the claimer in index order, so a hunter can rebuild the tree after the RPC's 7 day retention. `from` (default 0) and `limit` (1 to 1,000, default 1,000); `nextIndex` is the index to ask for next. Postgres only, no RPC call. A gap in the indexed leaves is a 503 `ZK_LEAVES_INCOMPLETE`, never a list with a hole. Untrusted by design: `zk:claim` recomputes every root and compares the last with the claimer's `latest_root` | `{"claimer":"CDZO…","leaves":[{"index":0,"leaf":"0049…","root":"1ae4…","ledger":6482335,"txHash":"a5cd…"}],"nextIndex":3}` (trimmed) |
 
+| `/v1/zk/tx/:hash` | `getTransaction` status of any tx, so the web can finish a relay call that answered `PENDING`. `hash` is 64 lowercase hex. 20 a minute per IP, kept out of the access log. 404 `NOT_DEPLOYED` when the ZK ids are unset | `{"txHash":"e5dc…","status":"SUCCESS","ledger":6482372}` |
+
 Inputs are validated with JSON schemas; strkeys are checked with the SDK, salts must be 64 hex characters.
+
+## ZK relayer
+
+Off unless `ZK_RELAYER_SECRET` is set (every relay route is then a 404 `NOT_ENABLED`); `/v1/zk/relay/fund` also needs `ZK_FAUCET_SECRET`. Testnet only: config refuses the keys on any other network. The relayer lets the website run an [anonymous claim](../docs/zk-anonymous-claims.md) with the hunter's account touching nothing but its own `commit`, which the hunter signs in the browser. It mirrors `bun run zk:claim` in [`scripts/`](../scripts/src/zk-claim.ts) and lives in [`src/services/zk-relay.ts`](src/services/zk-relay.ts).
+
+| Route (`POST`, `application/json`) | Body | Answer |
+|---|---|---|
+| `/v1/zk/relay/announce` | `{"wasmHash":"<64 lowercase hex>"}` | `{"status","txHash","ledger","exploit"}`. Already announced: `ALREADY_DONE`, `txHash` null, the existing exploit |
+| `/v1/zk/relay/upload` | `{"wasm":"<padded base64>"}`, at most 64 KiB of Wasm with the module header | `{"status","txHash","ledger","wasmHash"}`. 409 `ZK_NOT_ANNOUNCED` before the announcement, so the hash is never revealed early. Already on chain: `ALREADY_DONE` |
+| `/v1/zk/relay/deploy` | `{"wasmHash"}` | `{"status","txHash","ledger","exploit"}`. 409 `ZK_NOT_ANNOUNCED` or `WASM_NOT_UPLOADED`; deployed: `ALREADY_DONE` |
+| `/v1/zk/relay/fund` | `{"exploit":"C…"}` | `{"status","exploit","txHashes":[…],"transfers":[{"token","amount","status","txHash","ledger"}]}` |
+| `/v1/zk/relay/claim` | `{"proof":"<base64 of 7,616 bytes>","publicInputs":<one 384 hex string, or 6 strings of 64 hex as bb.js returns them, 0x optional>,"recipient":"G… or C…","wasmHash"}` | `{"status","txHash","ledger","envelopeBytes"}` |
+
+`status` is `SUCCESS` (200), `ALREADY_DONE` (200) or `PENDING` (202): waiting stops after 20 s, and the client polls `GET /v1/zk/tx/:hash`. Every route calls only `ZK_CLAIMER_ID`, after checking once per process that the claimer hunts on `ZK_TRIPWIRE_ID`. Every transaction is simulated first and refused when:
+
+- the simulation fails: claimer codes 300 to 313 and the unambiguous tripwire codes become their own codes, for example 409 `ZK_NULLIFIER_USED`, 409 `ZK_NO_USABLE_ROOT`, 422 `ZK_PROOF_REJECTED`, 409 `FLEET_NOT_ARMED`;
+- it asks for any signature beyond the fee payer's envelope (422 `RELAY_REFUSED`): only the claimer's own address credentials pass, the same guard as [`scripts/src/lib/auth-guard.ts`](../scripts/src/lib/auth-guard.ts), because the exploit runs inside `claim_anon` and could `require_auth` the relayer;
+- its fee is above `ZK_RELAY_MAX_FEE_XLM` (422 `FEE_TOO_HIGH`);
+- the endpoint already sent `ZK_RELAY_DAILY_CAP` transactions this UTC day (429 `DAILY_CAP_REACHED`), counted in Postgres so every instance shares it.
+
+The claim's public inputs are checked against the recipient, the tripwire and the Wasm hash before any RPC call. Each relay route allows 6 requests a minute per IP and is kept out of the access log; the proof, the public inputs and the keys never reach the logs.
+
+**Fund is a testnet convenience, not part of the protocol.** The reference exploit deposits the decoy's reserves, so it needs capital. Real hunters fund their own exploit from capital not linked to them. This route has the ZK fleet's admin (the issuer of its test tokens) send the decoy's current reserves of each token, at most 10,000 per token, only to an exploit whose Wasm hash is announced and whose address the claimer reports via `exploit_of`, once per exploit and token (`zk-fund:` rows; a transfer that never landed is retried after its time bound). The linkage caveat: the funding transactions are public and come from the admin, and the API operator sees the IP that asked, so this anonymity holds against chain observers only, never against the operator. The same holds for every relay call: use Tor or a VPN if that matters.
+
+Accounts: the relayer pays every fee and must hold XLM (on testnet, fund it once with friendbot; it is never topped up inside a request). An empty relayer logs `alert: ZK_RELAYER_UNFUNDED` and answers 503 `RELAYER_UNAVAILABLE`. Two calls racing on its sequence number answer 503 `RELAYER_BUSY`; retry.
+
+Bookkeeping uses the existing `Cursor` table (`zk-relay:<endpoint>:<day>` counters and `zk-fund:` markers), so there is no migration.
+
+RPC calls per request, each one Workers subrequest, plus the request's Postgres connection. The first relay call in a process adds 1 for the claimer scope check. The cap is 45 per request ([`RPC_BUDGET`](src/services/zk-relay.ts)); past it the request fails with 503 `RPC_BUDGET` or answers `PENDING`. Counts are asserted in `test/zk-relay.test.ts` (`bun test test/zk-relay.test.ts -t "documented table"`):
+
+| Route | Done already | Sent, confirmed at the first poll | Sent, still pending at 20 s |
+|---|---|---|---|
+| announce | 2 | 5 | 17 |
+| upload | 2 | 6 | 18 |
+| deploy | 3 | 7 | 19 |
+| fund (two transfers) | 8 | 15 | 24, second transfer `NOT_SENT` |
+| claim | n/a | 4 | 16 |
+| `GET /v1/zk/tx/:hash` | 1 | | |
+
+A transient RPC error retries a call once, and `TRY_AGAIN_LATER` resends up to twice; both count against the same cap.
 
 ## Workers
 
@@ -140,7 +183,7 @@ Only claims newer than `GITHUB_REPORT_MAX_AGE_SEC` (default 1 day) are queued, s
 
 ## Configuration
 
-Copy [`.env.example`](.env.example) to `.env` for `bun run dev`; `docker compose` sets its own values. Nothing in it is secret except `KEEPER_SECRET`, `ALERT_WEBHOOK_SECRET` and `GITHUB_APP_PRIVATE_KEY`, which stay empty in the repo.
+Copy [`.env.example`](.env.example) to `.env` for `bun run dev`; `docker compose` sets its own values. Nothing in it is secret except `KEEPER_SECRET`, `ALERT_WEBHOOK_SECRET`, `GITHUB_APP_PRIVATE_KEY`, `ZK_RELAYER_SECRET` and `ZK_FAUCET_SECRET`, which stay empty in the repo. On Workers set them with `wrangler secret put`, never as vars.
 
 | Variable | Default | Notes |
 |---|---|---|
@@ -159,6 +202,9 @@ Copy [`.env.example`](.env.example) to `.env` for `bun run dev`; `docker compose
 | `GITHUB_REPORT_SEVERITY`, `GITHUB_REPORT_MAX_AGE_SEC` | critical, 86400 | |
 | `ZK_CLAIMER_ID`, `ZK_TRIPWIRE_ID` | empty (compose, Workers and `.env.example` set the testnet ZK fleet) | Both or neither; contract strkeys. Both empty turns `/v1/zk` off |
 | `ZK_START_LEDGER` | empty | First ledger to index for the claimer; defaults to `claimerDeployLedger` in `proofs/zk.json` when that file names the same claimer |
+| `ZK_RELAYER_SECRET` | empty | Secret. S… seed of the [relayer](#zk-relayer), testnet only; empty turns `POST /v1/zk/relay/*` off. Must differ from the other keys |
+| `ZK_FAUCET_SECRET` | empty | Secret. S… seed of the ZK fleet's admin, for `/v1/zk/relay/fund` only; needs `ZK_RELAYER_SECRET` |
+| `ZK_RELAY_DAILY_CAP`, `ZK_RELAY_MAX_FEE_XLM` | 50, 100 | Transactions per relay route per UTC day, across instances; max simulated fee per relayed tx |
 
 ## Run
 
@@ -190,7 +236,7 @@ bun run typecheck
 bun run lint
 ```
 
-377 pass across 18 files in [`test/`](test): routes, config, deployment loading, events paging, ZK claimer events (decoded from real testnet XDR), `/v1/zk`, `/v1/zk/leaves` (paging, gaps, parity with the Workers router) and nullifier validation, alerts and the webhook signature, GitHub reports (report Markdown, JWT signature, API calls, idempotency, retries), fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
+474 pass across 20 files in [`test/`](test): routes, the ZK relayer (driven by the recorded testnet claim and funding transactions, its auth guards, daily cap, RPC budget and Fastify parity), config, deployment loading, events paging, ZK claimer events (decoded from real testnet XDR), `/v1/zk`, `/v1/zk/leaves` (paging, gaps, parity with the Workers router) and nullifier validation, alerts and the webhook signature, GitHub reports (report Markdown, JWT signature, API calls, idempotency, retries), fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
 
 ## Layout
 
@@ -202,6 +248,8 @@ bun run lint
 | [`src/services/chain.ts`](src/services/chain.ts) | Route-facing chain reads with the stale-while-revalidate cache |
 | [`src/services/events-store.ts`](src/services/events-store.ts) | Event storage and paging |
 | [`src/services/zk.ts`](src/services/zk.ts) | `/v1/zk` reads: claimer and tripwire views, indexed claimer events, `is_spent`, and the leaves for `/v1/zk/leaves` |
+| [`src/services/zk-relay.ts`](src/services/zk-relay.ts), [`src/routes/zk-relay.ts`](src/routes/zk-relay.ts) | The ZK relayer: simulate, guard, cap, sign, send, poll; its Fastify routes |
+| [`src/lib/stellar/auth-guard.ts`](src/lib/stellar/auth-guard.ts) | Auth entries the relayer and faucet refuse to sign |
 | [`src/workers/`](src/workers) | Keeper, events, keepalive, job runner |
 | [`src/alerts/`](src/alerts) | Rules and webhook sink |
 | [`src/github/`](src/github) | App JWT (WebCrypto), GitHub client, report Markdown, reporter and its store |
@@ -215,6 +263,7 @@ bun run lint
 - Helmet sets a strict CSP (`default-src 'none'`), HSTS, `nosniff` and frame denial on every response.
 - CORS is an allowlist; the rate limit is per IP and only trusts configured proxies.
 - Inputs are schema-validated; strkeys are checksum-checked; database access goes through Prisma.
+- The ZK relayer signs only calls to the configured claimer whose simulation asks for no signature, and the faucet only its exact transfer; both keys are optional, testnet only, and capped per day and per fee.
 - Keys: the keeper key is optional and unprivileged; the webhook secret signs, never travels. The GitHub App key only signs short-lived JWTs; its tokens reach one repo, live in memory, and redirects are refused so they never leave api.github.com.
 - Postgres is never published on the host by default.
 - Nullifier lookups never reach the logs: the route is left out of the access log and the Worker runs with invocation logs off, so no log pairs a client IP with a hash a later claim reveals.

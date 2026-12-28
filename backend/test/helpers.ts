@@ -15,6 +15,17 @@ import type {
 } from '../src/services/chain.ts';
 import type { VerifyView } from '../src/services/verify.ts';
 import { zkNotConfigured, type NullifierView, type ZkLeavesView, type ZkNotDeployed, type ZkReader, type ZkView } from '../src/services/zk.ts';
+import {
+  relayNotEnabled,
+  type AnnounceResult,
+  type ClaimInput,
+  type ClaimResult,
+  type DeployResult,
+  type FundResult,
+  type TxView,
+  type UploadResult,
+  type ZkRelayer,
+} from '../src/services/zk-relay.ts';
 import type {
   AlertQuery,
   AlertReader,
@@ -98,6 +109,48 @@ export class FakeZk implements ZkReader {
   }
 }
 
+/** Records what reached the relayer; `enabled = false` answers like an API without ZK_RELAYER_SECRET. */
+export class FakeRelay implements ZkRelayer {
+  enabled = true;
+  failWith: Error | null = null;
+  pending = false;
+  calls: [string, unknown][] = [];
+  private step<T>(name: string, arg: unknown, out: T): T {
+    if (!this.enabled) throw relayNotEnabled();
+    if (this.failWith) throw this.failWith;
+    this.calls.push([name, arg]);
+    return out;
+  }
+  private sent() {
+    return this.pending
+      ? { status: 'PENDING' as const, txHash: 'ab'.repeat(32), ledger: null }
+      : { status: 'SUCCESS' as const, txHash: 'ab'.repeat(32), ledger: 100 };
+  }
+  async announce(wasmHash: string): Promise<AnnounceResult> {
+    return this.step('announce', wasmHash, { ...this.sent(), exploit: contractId(40) });
+  }
+  async upload(wasm: Uint8Array): Promise<UploadResult> {
+    return this.step('upload', wasm.length, { ...this.sent(), wasmHash: 'cd'.repeat(32) });
+  }
+  async deploy(wasmHash: string): Promise<DeployResult> {
+    return this.step('deploy', wasmHash, { ...this.sent(), exploit: contractId(40) });
+  }
+  async fund(exploit: string): Promise<FundResult> {
+    return this.step('fund', exploit, {
+      status: this.sent().status,
+      exploit,
+      txHashes: [this.sent().txHash],
+      transfers: [{ ...this.sent(), token: contractId(41), amount: '10000000000' }],
+    });
+  }
+  async claim(input: ClaimInput): Promise<ClaimResult> {
+    return this.step('claim', input, { ...this.sent(), envelopeBytes: 10_328 });
+  }
+  async tx(hash: string): Promise<TxView> {
+    return this.step('tx', hash, { txHash: hash, status: 'SUCCESS', ledger: 100 });
+  }
+}
+
 export class FakeEvents implements EventStore, AlertReader, Database {
   rows: (StoredEvent & { tripwire: string })[] = [];
   alertRows: (StoredAlert & { tripwire: string })[] = [];
@@ -143,12 +196,14 @@ export async function makeApp(overrides: {
   events?: FakeEvents;
   deployments?: FakeDeployments;
   zk?: FakeZk;
+  relay?: FakeRelay;
   config?: Partial<AppConfig>;
 } = {}) {
   const chain = overrides.chain ?? new FakeChain();
   const zk = overrides.zk ?? new FakeZk();
   const events = overrides.events ?? new FakeEvents();
   const deployments = overrides.deployments ?? new FakeDeployments();
+  const relay = overrides.relay ?? new FakeRelay();
   const app: FastifyInstance = await buildApp({
     config: { ...testConfig, ...overrides.config },
     logger: createLogger('silent'),
@@ -158,9 +213,10 @@ export async function makeApp(overrides: {
     db: events,
     deployments,
     zk,
+    relay,
   });
   await app.ready();
-  return { app, chain, events, deployments, zk };
+  return { app, chain, events, deployments, zk, relay };
 }
 
 /** pino logger that keeps every line, for asserting on alerts. */

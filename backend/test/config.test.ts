@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { Keypair, Networks } from '@stellar/stellar-sdk';
 import { ConfigError, loadConfig } from '../src/config.ts';
-import { TRIPWIRE } from './helpers.ts';
+import { censor } from '../src/lib/logger.ts';
+import { TRIPWIRE, contractId } from './helpers.ts';
 
 const base = { DATABASE_URL: 'postgresql://decoy:decoy@localhost:5433/decoy' };
 
@@ -84,5 +85,36 @@ describe('loadConfig', () => {
 
   test('a non-testnet passphrase is flagged so friendbot is never used', () => {
     expect(loadConfig({ ...base, NETWORK_PASSPHRASE: Networks.PUBLIC }).isTestnet).toBe(false);
+  });
+});
+
+describe('ZK relayer keys', () => {
+  const zk = { ...base, ZK_CLAIMER_ID: contractId(20), ZK_TRIPWIRE_ID: contractId(21) };
+  const relayer = Keypair.random().secret();
+  const faucet = Keypair.random().secret();
+
+  test('off by default; on with a relayer seed, the faucet optional', () => {
+    expect(loadConfig(zk).zk?.relay).toBeNull();
+    const c = loadConfig({ ...zk, ZK_RELAYER_SECRET: relayer });
+    expect(c.zk?.relay).toEqual({ relayerSecret: relayer, faucetSecret: null, dailyCap: 50, maxFeeStroops: 1_000_000_000n });
+    const f = loadConfig({ ...zk, ZK_RELAYER_SECRET: relayer, ZK_FAUCET_SECRET: faucet, ZK_RELAY_DAILY_CAP: '5' });
+    expect([f.zk?.relay?.faucetSecret, f.zk?.relay?.dailyCap]).toEqual([faucet, 5]);
+  });
+
+  test('refused: bad seeds, no claimer, faucet without relayer, shared keys, mainnet', () => {
+    expect(issues({ ...zk, ZK_RELAYER_SECRET: 'SNOTASEED' })).toContain('ZK_RELAYER_SECRET must be an S... seed');
+    expect(issues({ ...base, ZK_RELAYER_SECRET: relayer })).toContain('ZK_RELAYER_SECRET: set without ZK_CLAIMER_ID');
+    expect(issues({ ...zk, ZK_FAUCET_SECRET: faucet })).toContain('ZK_FAUCET_SECRET: set without ZK_RELAYER_SECRET');
+    expect(issues({ ...zk, ZK_RELAYER_SECRET: relayer, ZK_FAUCET_SECRET: relayer })).toContain('must differ from ZK_FAUCET_SECRET');
+    expect(issues({ ...zk, ZK_RELAYER_SECRET: relayer, KEEPER_SECRET: relayer })).toContain('must differ from KEEPER_SECRET');
+    expect(issues({ ...zk, ZK_RELAYER_SECRET: relayer, NETWORK_PASSPHRASE: Networks.PUBLIC })).toContain('testnet only');
+    expect(issues({ ...zk, ZK_RELAYER_SECRET: relayer, ZK_RELAY_DAILY_CAP: '0' })).toContain('ZK_RELAY_DAILY_CAP');
+  });
+
+  test('the seeds are redacted by the Workers logger', () => {
+    const out = censor({ zk: { relay: { relayerSecret: relayer, faucetSecret: faucet } }, ZK_RELAYER_SECRET: relayer }) as Record<string, unknown>;
+    const dump = JSON.stringify(out);
+    expect(dump).not.toContain(relayer);
+    expect(dump).not.toContain(faucet);
   });
 });
