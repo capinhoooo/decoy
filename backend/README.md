@@ -11,7 +11,7 @@ Bun, Fastify 5 and Prisma 7 on Postgres. Every write it makes (`poke`, `trip_bre
 ![runtime](https://img.shields.io/badge/runtime-Bun%201.4.4-0B2A3D)
 ![api](https://img.shields.io/badge/Fastify-5.12.10-1E7EA0)
 ![db](https://img.shields.io/badge/Prisma-7.10.1-1E7EA0)
-![tests](https://img.shields.io/badge/tests-282%20passing-4DB6D6)
+![tests](https://img.shields.io/badge/tests-343%20passing-4DB6D6)
 
 [Root README](../README.md)
 
@@ -38,6 +38,7 @@ Bun, Fastify 5 and Prisma 7 on Postgres. Every write it makes (`poke`, `trip_bre
 | REST API on `:3700` | on request | [`src/routes/v1.ts`](src/routes/v1.ts), [`src/routes/health.ts`](src/routes/health.ts) |
 | Keeper: breach check, `trip_breach`, `poke` | every `POKE_INTERVAL_SEC`, default 300 s | [`src/workers/keeper.ts`](src/workers/keeper.ts#L38) |
 | Events indexer | every `EVENTS_INTERVAL_SEC`, default 10 s | [`src/workers/events.ts`](src/workers/events.ts) |
+| ZK claimer events (when `ZK_CLAIMER_ID` is set) | right after each events-indexer pass | [`src/workers/zk-events.ts`](src/workers/zk-events.ts) |
 | Keepalive: `bump`, then owner dependencies | ticks every 15 min; bumps every `KEEPALIVE_INTERVAL_SEC` (6 h), or early, at most hourly, when any entry has under 1 day. Each tick also reads the owner's smart account, policy and verifiers (from `governance` in the proofs file) and extends them and their code to 30 days when any has under 7 | [`src/workers/keepalive.ts`](src/workers/keepalive.ts#L30) |
 | Alert rules and webhook sink | on every indexed event and TTL read | [`src/alerts/rules.ts`](src/alerts/rules.ts), [`src/alerts/sink.ts`](src/alerts/sink.ts) |
 | GitHub vulnerability reports (off by default) | after each indexer tick, at most once a minute | [`src/github/reporter.ts`](src/github/reporter.ts) |
@@ -57,6 +58,8 @@ All routes are `GET`. Responses set `cache-control: public, max-age=5` where the
 | `/v1/proofs` | `proofs/testnet.json` without XDR | |
 | `/v1/verify` | Live checks: the tripwire, the tag and the frozen build run this repo's builds (hashes from `proofs/testnet.json`), every pool follows the tag, the tag is the Registry's latest version (frozen: the frozen build), and both the tripwire and the tag Wasm record the SEP-58 build in `proofs/testnet.json` (`sep58-build`), and, after `bun run govern`, the owner is the recorded smart account with its threshold (`owner-multisig`) | `{"verified":true,"checks":[{"id":"tag-published","ok":true}]}` (trimmed) |
 | `/v1/commitment` | `commitment_of(hunter, exploit, salt)` from the tripwire, plus `committed_at` | see the [root README](../README.md#a-against-the-local-api) |
+| `/v1/zk` | Anonymous ZK claims ([docs](../docs/zk-anonymous-claims.md)): the claimer and its fleet, status, versions, tree `nextIndex` and `latestRoot`, the 200 newest indexed claimer events, claims with a live `spent` flag, measured limits from `proofs/zk.json`. `{"deployed":false}` when the ZK ids are unset | `{"tree":{"depth":20,"nextIndex":3},"claims":[{"spent":true}]}` (trimmed) |
+| `/v1/zk/nullifier/:hash` | `is_spent(hash)` on the claimer; `hash` is 64 lowercase hex, anything else is a 400. 20 a minute per IP | `{"nullifierHash":"0a50…","spent":true}` |
 
 Inputs are validated with JSON schemas; strkeys are checked with the SDK, salts must be 64 hex characters.
 
@@ -71,6 +74,10 @@ The keeper drills in the root README froze a drained fleet 4 ledgers after the d
 ### Events indexer
 
 Pages `getEvents` for the tripwire and every pool. `getEvents` takes at most 5 filters of at most 5 contract ids each ([`buildFilters`](src/workers/events.ts#L24)). Testnet RPC scans at most 10,000 ledgers per call, so an empty page is not the end: the indexer reads the ledger from the cursor's TOID ([`cursorLedger`](src/workers/events.ts#L33)) and keeps paging until it reaches the latest ledger. New pools from `deploy_fleet` and `rotate_decoy` are added to the filter set as they appear.
+
+### ZK claimer events
+
+With `ZK_CLAIMER_ID` and `ZK_TRIPWIRE_ID` set, each events tick also pages `getEvents` for the claimer alone ([`createZkEventsIndexer`](src/workers/zk-events.ts)) and stores `committed`, `announced` and `anon_claimed` in the same `ChainEvent` table, so they outlive the RPC's 7 day retention. Rows are keyed `zk:<claimer>` instead of a tripwire id and the cursor is `zk-events:<claimer>`, so `/v1/events`, alerts, GitHub reports, the keeper and verify never see them, and no migration is needed. The decoder ([`decodeZkEvent`](src/lib/stellar/zk-events.ts)) accepts only the claimer's three structs with exact fields: 32-byte hashes, `u32`, checksummed addresses. Anything else stops the pass before its page is stored and logs `ZK_EVENTS_FAILED`; the fleet's pass is never blocked. The first run starts at `ZK_START_LEDGER`, else the claimer's deploy ledger from `proofs/zk.json`, else the oldest retained ledger.
 
 ### Keepalive
 
@@ -149,6 +156,8 @@ Copy [`.env.example`](.env.example) to `.env` for `bun run dev`; `docker compose
 | `ALERT_WEBHOOK_URL`, `ALERT_WEBHOOK_SECRET`, `ALERT_WEBHOOK_MAX_AGE_SEC` | empty, empty, 3600 | https, or http only to a local host |
 | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_REPORT_REPO` | empty | All three or none. Client ID or App ID; PKCS#8 PEM; `owner/repo` ([setup](#github-vulnerability-reports)) |
 | `GITHUB_REPORT_SEVERITY`, `GITHUB_REPORT_MAX_AGE_SEC` | critical, 86400 | |
+| `ZK_CLAIMER_ID`, `ZK_TRIPWIRE_ID` | empty (compose, Workers and `.env.example` set the testnet ZK fleet) | Both or neither; contract strkeys. Both empty turns `/v1/zk` off |
+| `ZK_START_LEDGER` | empty | First ledger to index for the claimer; defaults to `claimerDeployLedger` in `proofs/zk.json` when that file names the same claimer |
 
 ## Run
 
@@ -180,7 +189,7 @@ bun run typecheck
 bun run lint
 ```
 
-282 pass across 17 files in [`test/`](test): routes, config, deployment loading, events paging, alerts and the webhook signature, GitHub reports (report Markdown, JWT signature, API calls, idempotency, retries), fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
+343 pass across 18 files in [`test/`](test): routes, config, deployment loading, events paging, ZK claimer events (decoded from real testnet XDR), `/v1/zk` and nullifier validation, alerts and the webhook signature, GitHub reports (report Markdown, JWT signature, API calls, idempotency, retries), fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
 
 ## Layout
 
@@ -191,6 +200,7 @@ bun run lint
 | [`src/routes/`](src/routes) | `/health` and `/v1` |
 | [`src/services/chain.ts`](src/services/chain.ts) | Route-facing chain reads with the stale-while-revalidate cache |
 | [`src/services/events-store.ts`](src/services/events-store.ts) | Event storage and paging |
+| [`src/services/zk.ts`](src/services/zk.ts) | `/v1/zk` reads: claimer and tripwire views, indexed claimer events, `is_spent` |
 | [`src/workers/`](src/workers) | Keeper, events, keepalive, job runner |
 | [`src/alerts/`](src/alerts) | Rules and webhook sink |
 | [`src/github/`](src/github) | App JWT (WebCrypto), GitHub client, report Markdown, reporter and its store |

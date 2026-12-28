@@ -3,6 +3,8 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import proofs from '../../proofs/testnet.json' with { type: 'json' };
+// Named imports let esbuild drop the rest of zk.json (its transaction XDR) from the bundle.
+import { claimerDeployLedger, contracts as zkContracts, costs as zkCosts, zk as zkRun } from '../../proofs/zk.json';
 import { PrismaClient as WorkersPrisma } from '../prisma/generated-workers/client.ts';
 import { loadConfig } from '../src/config.ts';
 import { createFetchRouter } from '../src/http/fetch-router.ts';
@@ -47,6 +49,7 @@ function init(env: Env) {
   const rt = createRuntime(config, {
     prisma,
     deployments: new StaticDeploymentSource(proofs, config.tripwireId, log),
+    zkProofs: { contracts: zkContracts, claimerDeployLedger, costs: zkCosts, zk: zkRun },
     noCodegen: true,
   });
   const handle = createFetchRouter({
@@ -55,6 +58,7 @@ function init(env: Env) {
     alerts: rt.store,
     db: rt.store,
     deployments: rt.deployments,
+    zk: rt.zk,
     corsOrigins: config.corsOrigins,
     rateLimitMax: config.rateLimitMax,
     log: rt.log,

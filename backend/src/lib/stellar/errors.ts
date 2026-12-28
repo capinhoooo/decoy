@@ -35,6 +35,23 @@ export const POOL_ERRORS: Record<number, string> = {
   1000: 'EnforcedPause',
 };
 
+/** AnonError codes from zk/anon_claim_contract/src/lib.rs; they start at 300 so they never overlap. */
+export const CLAIMER_ERRORS: Record<number, string> = {
+  300: 'InvalidPublicInputs',
+  301: 'NonCanonical',
+  302: 'UnknownRoot',
+  303: 'NotAnnounced',
+  304: 'RootTooNew',
+  305: 'RecipientMismatch',
+  306: 'ScopeMismatch',
+  307: 'ExploitMismatch',
+  308: 'NullifierUsed',
+  309: 'ProofRejected',
+  310: 'TreeFull',
+  311: 'InvalidLeaf',
+  312: 'InvalidVk',
+};
+
 /** A simulation or transaction that the network rejected. Retrying will not help. */
 export class ContractCallError extends Error {
   constructor(

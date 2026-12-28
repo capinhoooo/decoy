@@ -17,7 +17,10 @@
     "LOG_LEVEL": "info",
     "KEEPER_ENABLED": "true",
     "PROOFS_PATH": "/bundled/testnet.json",
-    "CORS_ORIGINS": "https://decoy-web.decoy-backend.workers.dev"
+    "CORS_ORIGINS": "https://decoy-web.decoy-backend.workers.dev",
+    // Public contract ids of the testnet ZK fleet (proofs/zk.json), not secrets.
+    "ZK_CLAIMER_ID": "CDBI25ITCQBIBEBZQ2BALAQTLJU5REWUST5EXKIDJYNDQQUCWDV4R6ZY",
+    "ZK_TRIPWIRE_ID": "CAZ224YPQRHZD2E2JVNITEQEL7KBZBNIUX3N3NLQTDU36FSLPNCFQKTT"
   },
   // `wrangler deploy --env rehearsal`: the same API for a throwaway `bun run rehearsal` fleet
   // (scripts/README.md), keeper off. Set TRIPWIRE_ID to proofs/rehearsal.json's tripwire.
@@ -32,7 +35,9 @@
         "KEEPER_ENABLED": "false",
         "PROOFS_PATH": "/bundled/testnet.json",
         "TRIPWIRE_ID": "CBER2DBYLRTM4ZTT5IQGGRJYDKDQ4BHT6M64PWFHKQFAAWHVWVELQYRJ",
-        "CORS_ORIGINS": "https://decoy-rehearsal-web.decoy-backend.workers.dev"
+        "CORS_ORIGINS": "https://decoy-rehearsal-web.decoy-backend.workers.dev",
+        "ZK_CLAIMER_ID": "CDBI25ITCQBIBEBZQ2BALAQTLJU5REWUST5EXKIDJYNDQQUCWDV4R6ZY",
+        "ZK_TRIPWIRE_ID": "CAZ224YPQRHZD2E2JVNITEQEL7KBZBNIUX3N3NLQTDU36FSLPNCFQKTT"
       }
     }
   }

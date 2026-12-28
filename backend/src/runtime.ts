@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import { AlertSink } from './alerts/sink.ts';
 import type { Config } from './config.ts';
 import { GithubClient } from './github/client.ts';
@@ -11,7 +12,10 @@ import { createRpcServer } from './lib/stellar/rpc.ts';
 import { Soroban } from './lib/stellar/soroban.ts';
 import { StellarChain } from './services/chain.ts';
 import { PrismaEventStore } from './services/events-store.ts';
+import { ZkService } from './services/zk.ts';
+import { NO_LIMITS, readZkProofs, zkFacts } from './lib/zk-proofs.ts';
 import { createEventsIndexer } from './workers/events.ts';
+import { createZkEventsIndexer, withZkPass } from './workers/zk-events.ts';
 import { createKeepalive } from './workers/keepalive.ts';
 import { createKeeper } from './workers/keeper.ts';
 
@@ -21,6 +25,8 @@ export interface RuntimeDeps {
   deployments?: DeploymentSource;
   /** The runtime forbids eval (Cloudflare Workers). */
   noCodegen?: boolean;
+  /** proofs/zk.json content; defaults to the file next to PROOFS_PATH. Only read when ZK is on. */
+  zkProofs?: unknown;
 }
 
 /** Everything the server, Netlify and Cloudflare entries share: no HTTP framework, no listening, no timers. */
@@ -60,7 +66,30 @@ export function createRuntime(config: Config, deps: RuntimeDeps) {
     log,
     config.keeperMinStroops,
   );
-  const indexer = createEventsIndexer({ deployments, soroban, store, sink, log });
+  const mainIndexer = createEventsIndexer({ deployments, soroban, store, sink, log });
+  const zkCfg = config.zk;
+  const facts = zkCfg
+    ? zkFacts(
+        deps.zkProofs !== undefined
+          ? deps.zkProofs
+          : readZkProofs(join(dirname(config.proofsPath), 'zk.json'), log),
+        zkCfg.claimerId,
+        log,
+      )
+    : null;
+  const zk = new ZkService(zkCfg, {
+    soroban,
+    events: store,
+    log,
+    network: config.isTestnet ? 'testnet' : config.networkPassphrase,
+    limits: facts?.limits ?? NO_LIMITS,
+    cacheTtlMs: config.cacheTtlMs,
+    cacheStaleMs: config.cacheStaleMs,
+  });
+  const zkIndexer = zkCfg
+    ? createZkEventsIndexer({ zk: zkCfg, deployLedger: facts?.deployLedger ?? null, soroban, store, log })
+    : null;
+  const indexer = withZkPass(mainIndexer, zkIndexer, log);
   const gh = config.github;
   const reporter = gh
     ? new GithubReporter({
@@ -86,6 +115,7 @@ export function createRuntime(config: Config, deps: RuntimeDeps) {
     deployments,
     sink,
     chain,
+    zk,
     reporter,
     // Reports run after each indexer tick, even a failed one; run() never throws.
     events: reporter

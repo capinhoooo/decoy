@@ -17,11 +17,17 @@ import {
   healthResponseSchema,
   listAlerts,
   listEvents,
+  nullifierParamsSchema,
+  nullifierResponseSchema,
   proofs,
+  zkNullifier,
+  zkResponseSchema,
+  zkView,
   type AlertsQuery,
   type CommitmentQuery,
   type EventsQuery,
   type HandlerDeps,
+  type NullifierParams,
 } from './handlers.ts';
 
 export interface RouterOptions extends HandlerDeps {
@@ -35,9 +41,17 @@ export interface RouterOptions extends HandlerDeps {
 interface Route {
   limit?: number;
   cache?: string;
-  run(query: Record<string, unknown>): Promise<{ status?: number; body: unknown }>;
+  run(query: Record<string, unknown>, params: Record<string, unknown>): Promise<{ status?: number; body: unknown }>;
   query?: (data: unknown) => { value: unknown } | { error: Error };
+  params?: (data: unknown) => { value: unknown } | { error: Error };
   serialize?: (data: unknown) => string;
+}
+
+/** A route with one trailing path parameter, like Fastify's `/prefix/:name`. */
+interface ParamRoute {
+  prefix: string;
+  name: string;
+  route: Route;
 }
 
 // What @fastify/helmet sends with app.ts's CSP.
@@ -92,7 +106,40 @@ export function createFetchRouter(o: RouterOptions): (req: Request) => Promise<R
       serialize: s(commitmentResponseSchema),
       run: async (q) => ({ body: await commitment(o, q as unknown as CommitmentQuery) }),
     },
+    '/v1/zk': {
+      cache: 'public, max-age=5',
+      serialize: s(zkResponseSchema),
+      run: async () => ({ body: await zkView(o) }),
+    },
   };
+
+  const paramRoutes: ParamRoute[] = [
+    {
+      prefix: '/v1/zk/nullifier/',
+      name: 'hash',
+      route: {
+        // Each uncached hash costs one simulation on the public RPC.
+        limit: 20,
+        cache: 'public, max-age=5',
+        params: v(nullifierParamsSchema),
+        serialize: s(nullifierResponseSchema),
+        run: async (_q, p) => ({ body: await zkNullifier(o, p as unknown as NullifierParams) }),
+      },
+    },
+  ];
+
+  /** Exact routes first; a param route matches one non-empty segment after its prefix. */
+  function match(pathname: string): { key: string; route: Route; raw?: Record<string, string> } | null {
+    const exact = routes[pathname];
+    if (exact) return { key: pathname, route: exact };
+    for (const p of paramRoutes) {
+      if (!pathname.startsWith(p.prefix)) continue;
+      const seg = pathname.slice(p.prefix.length);
+      if (!seg || seg.includes('/')) return null;
+      return { key: `${p.prefix}:${p.name}`, route: p.route, raw: { [p.name]: seg } };
+    }
+    return null;
+  }
 
   function corsHeaders(req: Request, h: Headers) {
     h.append('vary', 'Origin');
@@ -142,11 +189,12 @@ export function createFetchRouter(o: RouterOptions): (req: Request) => Promise<R
       return new Response(null, { status: 204, headers: h });
     }
 
-    const route = req.method === 'GET' || head ? routes[url.pathname] : undefined;
+    const m = req.method === 'GET' || head ? match(url.pathname) : null;
+    const route = m?.route;
     const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
     const limit = route?.limit ?? o.rateLimitMax;
-    // Like @fastify/rate-limit: routes with their own limit get their own bucket, the rest share one.
-    if (!rateLimit(route?.limit ? `${ip}|${url.pathname}` : `${ip}|*`, limit, h)) {
+    // Like @fastify/rate-limit: routes with their own limit get one bucket per route, the rest share one.
+    if (!rateLimit(route?.limit ? `${ip}|${m?.key}` : `${ip}|*`, limit, h)) {
       return json(429, error(429, 'RATE_LIMITED', 'Rate limit exceeded, retry in 1 minute'), h, head);
     }
     if (!route) return json(404, error(404, 'NOT_FOUND', 'Route not found'), h, head);
@@ -163,7 +211,23 @@ export function createFetchRouter(o: RouterOptions): (req: Request) => Promise<R
         if ('error' in r) return json(400, error(400, 'FST_ERR_VALIDATION', r.error.message), h, head);
         query = r.value as Record<string, unknown>;
       }
-      const out = await route.run(query);
+      let params: Record<string, unknown> = {};
+      if (route.params) {
+        const raw: Record<string, string> = {};
+        for (const [k, val] of Object.entries(m?.raw ?? {})) {
+          try {
+            raw[k] = decodeURIComponent(val);
+          } catch {
+            // Fastify's own onBadUrl reply, so both stacks answer alike.
+            const body = { error: 'Bad Request', code: 'FST_ERR_BAD_URL', message: `'${url.pathname}' is not a valid url component`, statusCode: 400 };
+            return json(400, JSON.stringify(body), h, head);
+          }
+        }
+        const r = route.params(raw);
+        if ('error' in r) return json(400, error(400, 'FST_ERR_VALIDATION', r.error.message), h, head);
+        params = r.value as Record<string, unknown>;
+      }
+      const out = await route.run(query, params);
       if (route.cache) h.set('cache-control', route.cache);
       const body = route.serialize ? route.serialize(out.body) : JSON.stringify(out.body);
       return json(out.status ?? 200, body, h, head);

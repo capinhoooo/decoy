@@ -10,11 +10,17 @@ import {
   eventsResponseSchema,
   listAlerts,
   listEvents,
+  nullifierParamsSchema,
+  nullifierResponseSchema,
   proofs,
+  zkNullifier,
+  zkResponseSchema,
+  zkView,
   type AlertsQuery,
   type CommitmentQuery,
   type EventsQuery,
   type HandlerDeps,
+  type NullifierParams,
 } from '../http/handlers.ts';
 
 type Opts = Omit<HandlerDeps, 'db'>;
@@ -66,5 +72,25 @@ export const v1Routes: FastifyPluginAsync<Opts> = async (app, deps) => {
       schema: { querystring: commitmentQuerySchema, response: { 200: commitmentResponseSchema } },
     },
     async (request) => commitment(deps, request.query),
+  );
+
+  app.get('/zk', { schema: { response: { 200: zkResponseSchema } } }, async (_request, reply) => {
+    const view = await zkView(deps);
+    reply.header('cache-control', 'public, max-age=5');
+    return view;
+  });
+
+  app.get<{ Params: NullifierParams }>(
+    '/zk/nullifier/:hash',
+    {
+      // Each uncached hash costs one simulation on the public RPC.
+      config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+      schema: { params: nullifierParamsSchema, response: { 200: nullifierResponseSchema } },
+    },
+    async (request, reply) => {
+      const view = await zkNullifier(deps, request.params);
+      reply.header('cache-control', 'public, max-age=5');
+      return view;
+    },
   );
 };

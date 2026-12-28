@@ -5,6 +5,7 @@ import { PublicError } from '../lib/errors.ts';
 import { POOL_ERRORS, TRIP_ERRORS } from '../lib/stellar/errors.ts';
 import type { ChainReader } from '../services/chain.ts';
 import type { AlertReader, Database, EventStore } from '../services/events-store.ts';
+import type { ZkReader } from '../services/zk.ts';
 
 export interface HandlerDeps {
   chain: ChainReader;
@@ -12,6 +13,7 @@ export interface HandlerDeps {
   alerts: AlertReader;
   db: Database;
   deployments: DeploymentSource;
+  zk: ZkReader;
 }
 
 // Shape checks run in the schema validator; checksums are verified in the handler with StrKey.
@@ -133,6 +135,98 @@ export const commitmentResponseSchema = {
   },
 } as const;
 
+export interface NullifierParams {
+  hash: string;
+}
+
+// Lowercase only: the API contract has one spelling per nullifier, so caches and clients agree.
+export const nullifierParamsSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['hash'],
+  properties: {
+    hash: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+  },
+} as const;
+
+const nullable = (type: string) => ({ type: [type, 'null'] });
+
+export const zkResponseSchema = {
+  type: 'object',
+  properties: {
+    deployed: { type: 'boolean' },
+    network: { type: 'string' },
+    claimer: { type: 'string' },
+    tripwire: { type: 'string' },
+    decoy: nullable('string'),
+    production: { type: 'array', items: { type: 'string' } },
+    status: {
+      type: 'object',
+      properties: {
+        state: { type: 'string' },
+        reason: nullable('string'),
+        by: nullable('string'),
+        ledger: nullable('integer'),
+      },
+    },
+    versions: { type: 'array', items: { type: 'integer' } },
+    tree: {
+      type: 'object',
+      properties: {
+        depth: { type: 'integer' },
+        nextIndex: { type: 'integer' },
+        latestRoot: nullable('string'),
+      },
+    },
+    events: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          kind: { type: 'string' },
+          data: {},
+          ledger: { type: 'integer' },
+          txHash: { type: 'string' },
+          ts: { type: 'string' },
+        },
+      },
+    },
+    claims: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          txHash: { type: 'string' },
+          nullifierHash: { type: 'string' },
+          recipient: { type: 'string' },
+          wasmHash: { type: 'string' },
+          ledger: { type: 'integer' },
+          ts: { type: 'string' },
+          spent: { type: 'boolean' },
+        },
+      },
+    },
+    limits: {
+      type: 'object',
+      properties: {
+        claimInstructions: nullable('integer'),
+        instructionLimit: { type: 'integer' },
+        envelopeBytes: nullable('integer'),
+        feeChargedStroops: nullable('string'),
+      },
+    },
+  },
+} as const;
+
+export const nullifierResponseSchema = {
+  type: 'object',
+  properties: {
+    nullifierHash: { type: 'string' },
+    spent: { type: 'boolean' },
+  },
+} as const;
+
 const badRequest = (message: string) => new PublicError(400, 'BAD_REQUEST', message);
 
 /** Liveness plus database reachability. RPC health is not included: an RPC outage must not restart the API. */
@@ -179,4 +273,14 @@ export function commitment(d: Pick<HandlerDeps, 'chain'>, q: CommitmentQuery) {
   }
   if (!StrKey.isValidContract(q.exploit)) throw badRequest('exploit must be a valid C... contract address');
   return d.chain.commitment(q.hunter, q.exploit, q.salt.toLowerCase());
+}
+
+export function zkView(d: Pick<HandlerDeps, 'zk'>) {
+  return d.zk.view();
+}
+
+/** The schema already enforced the shape; this guards callers that skip it. */
+export function zkNullifier(d: Pick<HandlerDeps, 'zk'>, p: NullifierParams) {
+  if (!/^[0-9a-f]{64}$/.test(p.hash)) throw badRequest('nullifier hash must be 64 lowercase hex characters');
+  return d.zk.nullifier(p.hash);
 }

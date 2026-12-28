@@ -121,6 +121,21 @@ const schema = z
         .optional(),
     ),
     PROOFS_PATH: opt(z.string().default(DEFAULT_PROOFS)),
+    // Anonymous ZK claims: a claimer and the tripwire it hunts on. Both or neither.
+    ZK_CLAIMER_ID: opt(
+      z
+        .string()
+        .refine((v) => StrKey.isValidContract(v), 'ZK_CLAIMER_ID must be a C... contract id')
+        .optional(),
+    ),
+    ZK_TRIPWIRE_ID: opt(
+      z
+        .string()
+        .refine((v) => StrKey.isValidContract(v), 'ZK_TRIPWIRE_ID must be a C... contract id')
+        .optional(),
+    ),
+    // First ledger worth indexing for the claimer; defaults to its deploy ledger in proofs/zk.json.
+    ZK_START_LEDGER: opt(z.coerce.number().int().min(1).max(4_294_967_295).optional()),
     KEEPER_ENABLED: bool(true),
     KEEPER_SECRET: opt(
       z
@@ -193,6 +208,16 @@ const schema = z
         ctx.addIssue({ code: 'custom', path: [k], message: `required when ${set.join(', ')} is set` });
       }
     }
+    if (Boolean(c.ZK_CLAIMER_ID) !== Boolean(c.ZK_TRIPWIRE_ID)) {
+      const missing = c.ZK_CLAIMER_ID ? 'ZK_TRIPWIRE_ID' : 'ZK_CLAIMER_ID';
+      const set = c.ZK_CLAIMER_ID ? 'ZK_CLAIMER_ID' : 'ZK_TRIPWIRE_ID';
+      ctx.addIssue({ code: 'custom', path: [missing], message: `required when ${set} is set` });
+    } else if (c.ZK_CLAIMER_ID && c.ZK_CLAIMER_ID === c.ZK_TRIPWIRE_ID) {
+      ctx.addIssue({ code: 'custom', path: ['ZK_CLAIMER_ID'], message: 'must differ from ZK_TRIPWIRE_ID' });
+    }
+    if (c.ZK_START_LEDGER !== undefined && !c.ZK_CLAIMER_ID) {
+      ctx.addIssue({ code: 'custom', path: ['ZK_START_LEDGER'], message: 'set without ZK_CLAIMER_ID' });
+    }
     const u = new URL(c.RPC_URL);
     const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
     if (u.protocol !== 'https:' && !local) {
@@ -229,6 +254,15 @@ export interface Config {
   alertWebhookMaxAgeSec: number;
   /** Private vulnerability reports on GitHub; null (off) unless all three GITHUB_* keys are set. */
   github: GithubConfig | null;
+  /** Anonymous ZK claims; null (off) unless ZK_CLAIMER_ID and ZK_TRIPWIRE_ID are set. */
+  zk: ZkConfig | null;
+}
+
+export interface ZkConfig {
+  claimerId: string;
+  tripwireId: string;
+  /** ZK_START_LEDGER; null falls back to the claimer's deploy ledger, then RPC retention. */
+  startLedger: number | null;
 }
 
 export interface GithubConfig {
@@ -283,6 +317,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     alertWebhookSecret: c.ALERT_WEBHOOK_SECRET,
     alertWebhookMaxAgeSec: c.ALERT_WEBHOOK_MAX_AGE_SEC,
     github: githubConfig(c),
+    zk:
+      c.ZK_CLAIMER_ID && c.ZK_TRIPWIRE_ID
+        ? { claimerId: c.ZK_CLAIMER_ID, tripwireId: c.ZK_TRIPWIRE_ID, startLedger: c.ZK_START_LEDGER ?? null }
+        : null,
   };
 }
 

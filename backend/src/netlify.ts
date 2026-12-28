@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // Bundled at build time, so the function never has to find the repo's proofs file on disk.
 import proofs from '../../proofs/testnet.json' with { type: 'json' };
+// Named imports let the bundler drop the rest of zk.json (its transaction XDR).
+import { claimerDeployLedger, contracts as zkContracts, costs as zkCosts, zk as zkRun } from '../../proofs/zk.json';
 import { loadConfig } from './config.ts';
 import { createPrisma } from './lib/prisma.ts';
 import { createRuntime } from './runtime.ts';
@@ -22,6 +24,9 @@ export function runtime(): Runtime {
     process.env.PROOFS_PATH = path;
   }
   const config = loadConfig();
-  rt = createRuntime(config, { prisma: createPrisma(config.databaseUrl) });
+  rt = createRuntime(config, {
+    prisma: createPrisma(config.databaseUrl),
+    zkProofs: { contracts: zkContracts, claimerDeployLedger, costs: zkCosts, zk: zkRun },
+  });
   return rt;
 }

@@ -14,6 +14,7 @@ import { healthRoutes } from './routes/health.ts';
 import { v1Routes } from './routes/v1.ts';
 import type { ChainReader } from './services/chain.ts';
 import type { AlertReader, Database, EventStore } from './services/events-store.ts';
+import type { ZkReader } from './services/zk.ts';
 
 export type AppConfig = Pick<
   Config,
@@ -28,6 +29,7 @@ export interface AppDeps {
   alerts: AlertReader;
   db: Database;
   deployments: DeploymentSource;
+  zk: ZkReader;
 }
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
@@ -93,6 +95,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     events: deps.events,
     alerts: deps.alerts,
     deployments: deps.deployments,
+    zk: deps.zk,
   });
 
   return app;
@@ -105,6 +108,7 @@ export function buildRuntimeApp(rt: {
   chain: ChainReader;
   store: EventStore & AlertReader & Database;
   deployments: DeploymentSource;
+  zk: ZkReader;
 }): Promise<FastifyInstance> {
   return buildApp({
     config: rt.config,
@@ -114,5 +118,6 @@ export function buildRuntimeApp(rt: {
     alerts: rt.store,
     db: rt.store,
     deployments: rt.deployments,
+    zk: rt.zk,
   });
 }

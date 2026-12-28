@@ -14,6 +14,7 @@ import type {
   StatusView,
 } from '../src/services/chain.ts';
 import type { VerifyView } from '../src/services/verify.ts';
+import type { NullifierView, ZkNotDeployed, ZkReader, ZkView } from '../src/services/zk.ts';
 import type {
   AlertQuery,
   AlertReader,
@@ -70,6 +71,23 @@ export class FakeChain implements ChainReader {
   }
 }
 
+export class FakeZk implements ZkReader {
+  viewValue: ZkView | ZkNotDeployed = { deployed: false };
+  spent = new Set<string>();
+  nullifierCalls: string[] = [];
+  failWith: Error | null = null;
+
+  async view() {
+    if (this.failWith) throw this.failWith;
+    return this.viewValue;
+  }
+  async nullifier(hash: string): Promise<NullifierView> {
+    if (this.failWith) throw this.failWith;
+    this.nullifierCalls.push(hash);
+    return { nullifierHash: hash, spent: this.spent.has(hash) };
+  }
+}
+
 export class FakeEvents implements EventStore, AlertReader, Database {
   rows: (StoredEvent & { tripwire: string })[] = [];
   alertRows: (StoredAlert & { tripwire: string })[] = [];
@@ -107,9 +125,11 @@ export async function makeApp(overrides: {
   chain?: FakeChain;
   events?: FakeEvents;
   deployments?: FakeDeployments;
+  zk?: FakeZk;
   config?: Partial<AppConfig>;
 } = {}) {
   const chain = overrides.chain ?? new FakeChain();
+  const zk = overrides.zk ?? new FakeZk();
   const events = overrides.events ?? new FakeEvents();
   const deployments = overrides.deployments ?? new FakeDeployments();
   const app: FastifyInstance = await buildApp({
@@ -120,9 +140,10 @@ export async function makeApp(overrides: {
     alerts: events,
     db: events,
     deployments,
+    zk,
   });
   await app.ready();
-  return { app, chain, events, deployments };
+  return { app, chain, events, deployments, zk };
 }
 
 /** pino logger that keeps every line, for asserting on alerts. */
