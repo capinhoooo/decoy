@@ -43,6 +43,8 @@ const POOL_FROZEN: &[u8] =
 const PROOF: &[u8] = include_bytes!("../fixtures/zk.proof");
 const NON_ZK_PROOF: &[u8] = include_bytes!("../fixtures/non_zk.proof");
 const PUBLIC_INPUTS: &[u8] = include_bytes!("../fixtures/public_inputs");
+const BBJS_PROOF: &[u8] = include_bytes!("../fixtures/bbjs.proof");
+const CHROME_PROOF: &[u8] = include_bytes!("../fixtures/chrome.proof");
 
 const CLAIMER_ID: [u8; 32] = [0xc1; 32];
 const UNIT: i128 = 10_000_000;
@@ -412,6 +414,36 @@ fn no_second_claim_after_the_freeze() {
     assert_eq!(fx.claim_fixture(), Ok(()));
     fx.set_ledger(COMMIT_LEDGER + 3);
     assert_eq!(fx.direct_claim(&hunter, &ex, &salt), Err(NOT_ARMED));
+}
+
+/// The fixture claim proved by bb.js 6.1.0 (zk/browser): bbjs.proof on its Wasm backend in
+/// Node, chrome.proof in headless Chromium (one thread, web CSP plus 'wasm-unsafe-eval' and data:, own SRS).
+#[test]
+fn bbjs_proofs_from_node_and_chrome_claim_like_the_cli_proof() {
+    for (name, bytes) in [("bbjs", BBJS_PROOF), ("chrome", CHROME_PROOF)] {
+        let fx = ready();
+        let to = recipient(&fx.env);
+        let proof = Bytes::from_slice(&fx.env, bytes);
+        assert_eq!(proof.len(), fx.proof.len(), "{name}");
+        assert_ne!(
+            proof, fx.proof,
+            "{name}: a fresh ZK proof, not a copy of the CLI one"
+        );
+
+        for at in [100u32, proof.len() / 2, proof.len() - 40] {
+            let mut bad = proof.clone();
+            bad.set(at, bad.get(at).unwrap() ^ 0x01);
+            assert_eq!(
+                fx.claim(&bad, &fx.pi, &to, &fx.wasm()),
+                Err(E::ProofRejected as u32),
+                "{name} byte {at}"
+            );
+        }
+        assert_eq!(fx.claim(&proof, &fx.pi, &to, &fx.wasm()), Ok(()), "{name}");
+        assert_eq!(fx.bal(&fx.bt, &to), BOUNTY);
+        let nf = BytesN::<32>::from_array(&fx.env, &PUBLIC_INPUTS[32..64].try_into().unwrap());
+        assert!(fx.cc().is_spent(&nf));
+    }
 }
 
 #[test]

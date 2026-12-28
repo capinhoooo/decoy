@@ -268,7 +268,7 @@ The review also hardened the tooling: `zk:claim` refuses to run without the ZK k
 
 - **Beta, unaudited verifier.** `ultrahonk_soroban_verifier` 0.2.0-beta.1 shipped 2026-12-22. The OpenZeppelin audit covers 0.1 only and predates the bb 6.1 port and the ZK flavour this uses. 0.1.0 was yanked for a gap in recursion accumulator handling.
 - **The claimer and circuit are unaudited.**
-- **Browser proving is unconfirmed.** `@aztec-foundation/bb.js` 6.1.0 exposes the same `evm` target, but no browser proof against this verifier has been shown. Proving here uses the bb CLI.
+- **Browser proving is a spike, not a feature.** A proof made by `@aztec-foundation/bb.js` 6.1.0 in headless Chromium passes `bb verify` and the claimer test; see [zk-browser-spike.md](zk-browser-spike.md). The website does not prove, and its CSP would need `'wasm-unsafe-eval'` first. Proving here uses the bb CLI.
 - **Small anonymity set and timing.** A claim follows an announcement, and the note precedes it.
 - **Exploits with constructor arguments are not supported.** `deploy_exploit` deploys with none.
 - **One claimer per tripwire, fixed at deploy.** A main-fleet claimer would be a new deployment pointing at that tripwire. It needs no tripwire change, but it does need the owner's decision.
