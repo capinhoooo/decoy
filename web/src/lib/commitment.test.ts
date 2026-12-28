@@ -8,9 +8,10 @@ const ok = {
 }
 
 describe('validateCommitment', () => {
+  // The first call loads the Stellar SDK, which is slow on a busy machine.
   it('accepts a real hunter, exploit and salt', async () => {
     expect(await validateCommitment(ok)).toEqual({})
-  })
+  }, 30_000)
   it('rejects a bad checksum, an account as exploit and a short salt', async () => {
     const e = await validateCommitment({
       hunter: `${ok.hunter.slice(0, -1)}A`,

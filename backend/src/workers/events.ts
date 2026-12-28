@@ -79,11 +79,20 @@ export function createEventsIndexer({ deployments, soroban, store, sink, log, no
   // Members named by membership events stay in the filters after rotate_decoy drops them
   // from fleet(); otherwise their old fleet_deployed makes every run rewind to the same ledger.
   const pastMembers = new Map<string, Set<string>>();
+  const rememberMembers = (tripwire: string, e: DecodedEvent) => {
+    const past = pastMembers.get(tripwire) ?? new Set<string>();
+    for (const a of addedMembers(e)) past.add(a);
+    pastMembers.set(tripwire, past);
+  };
 
-  /** Events indexed before alerting existed (or before a crash) get their alerts once. */
+  /**
+   * Events indexed before alerting existed (or before a crash) get their alerts once. It also
+   * reloads past members, so a fresh process (a new Workers isolate) does not rewind again.
+   */
   const backfill = async (tripwire: string) => {
     if (backfilled.has(tripwire)) return;
     const events = await store.eventsOf(tripwire, BACKFILL_LIMIT);
+    for (const e of events) if (MEMBERSHIP_EVENTS.has(e.kind)) rememberMembers(tripwire, e);
     sink.deliver(await store.recordAlerts(alertsForEvents(events, now())));
     backfilled.add(tripwire);
   };
@@ -119,6 +128,8 @@ export function createEventsIndexer({ deployments, soroban, store, sink, log, no
     const d = deployments.current();
     if (!d) return;
     const cursorId = `events:${d.tripwireId}`;
+    // Before the filters are built: it seeds the past members they include.
+    await backfill(d.tripwireId);
     const ids = await contractIds(d.tripwireId);
     let filters = buildFilters(ids);
     if (filters.length > MAX_FILTERS) {
@@ -126,7 +137,6 @@ export function createEventsIndexer({ deployments, soroban, store, sink, log, no
       filters = filters.slice(0, MAX_FILTERS);
     }
     const spec = await soroban.spec(d.tripwireId);
-    await backfill(d.tripwireId);
     // One cheap read per tick, taken before paging so the indexer passes its ledger.
     const tag = await new Tripwire(soroban, d.tripwireId).tagHashAt().catch((err: unknown) => {
       log.warn({ err }, 'events: tag_hash read failed, skipping Repudiate.1.M.1 this tick');
@@ -160,9 +170,7 @@ export function createEventsIndexer({ deployments, soroban, store, sink, log, no
       const change = decoded.find((e) => addedMembers(e).some((a) => !ids.includes(a)));
       const alerts = alertsForEvents(decoded, now());
       if (change) {
-        const past = pastMembers.get(d.tripwireId) ?? new Set<string>();
-        for (const a of addedMembers(change)) past.add(a);
-        pastMembers.set(d.tripwireId, past);
+        rememberMembers(d.tripwireId, change);
         sink.deliver(await store.append(decoded, cursorId, cursorBefore(change.ledger), change.ledger - 1, alerts));
         fleet = null;
         log.info({ ledger: change.ledger, kind: change.kind }, 'events: fleet changed, rescanning with new filters');

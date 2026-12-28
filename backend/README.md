@@ -11,7 +11,7 @@ Bun, Fastify 5 and Prisma 7 on Postgres. Every write it makes (`poke`, `trip_bre
 ![runtime](https://img.shields.io/badge/runtime-Bun%201.4.4-0B2A3D)
 ![api](https://img.shields.io/badge/Fastify-5.12.10-1E7EA0)
 ![db](https://img.shields.io/badge/Prisma-7.10.1-1E7EA0)
-![tests](https://img.shields.io/badge/tests-343%20passing-4DB6D6)
+![tests](https://img.shields.io/badge/tests-350%20passing-4DB6D6)
 
 [Root README](../README.md)
 
@@ -38,10 +38,10 @@ Bun, Fastify 5 and Prisma 7 on Postgres. Every write it makes (`poke`, `trip_bre
 | REST API on `:3700` | on request | [`src/routes/v1.ts`](src/routes/v1.ts), [`src/routes/health.ts`](src/routes/health.ts) |
 | Keeper: breach check, `trip_breach`, `poke` | every `POKE_INTERVAL_SEC`, default 300 s | [`src/workers/keeper.ts`](src/workers/keeper.ts#L38) |
 | Events indexer | every `EVENTS_INTERVAL_SEC`, default 10 s | [`src/workers/events.ts`](src/workers/events.ts) |
-| ZK claimer events (when `ZK_CLAIMER_ID` is set) | right after each events-indexer pass | [`src/workers/zk-events.ts`](src/workers/zk-events.ts) |
+| ZK claimer events (when `ZK_CLAIMER_ID` is set) | after each events-indexer pass, once the GitHub reporter has run | [`src/workers/zk-events.ts`](src/workers/zk-events.ts) |
 | Keepalive: `bump`, then owner dependencies | ticks every 15 min; bumps every `KEEPALIVE_INTERVAL_SEC` (6 h), or early, at most hourly, when any entry has under 1 day. Each tick also reads the owner's smart account, policy and verifiers (from `governance` in the proofs file) and extends them and their code to 30 days when any has under 7 | [`src/workers/keepalive.ts`](src/workers/keepalive.ts#L30) |
 | Alert rules and webhook sink | on every indexed event and TTL read | [`src/alerts/rules.ts`](src/alerts/rules.ts), [`src/alerts/sink.ts`](src/alerts/sink.ts) |
-| GitHub vulnerability reports (off by default) | after each indexer tick, at most once a minute | [`src/github/reporter.ts`](src/github/reporter.ts) |
+| GitHub vulnerability reports (off by default) | after each events-indexer tick and before the ZK pass, at most once a minute | [`src/github/reporter.ts`](src/github/reporter.ts) |
 
 ## API
 
@@ -189,7 +189,7 @@ bun run typecheck
 bun run lint
 ```
 
-343 pass across 18 files in [`test/`](test): routes, config, deployment loading, events paging, ZK claimer events (decoded from real testnet XDR), `/v1/zk` and nullifier validation, alerts and the webhook signature, GitHub reports (report Markdown, JWT signature, API calls, idempotency, retries), fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
+350 pass across 18 files in [`test/`](test): routes, config, deployment loading, events paging, ZK claimer events (decoded from real testnet XDR), `/v1/zk` and nullifier validation, alerts and the webhook signature, GitHub reports (report Markdown, JWT signature, API calls, idempotency, retries), fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
 
 ## Layout
 
@@ -216,6 +216,7 @@ bun run lint
 - Inputs are schema-validated; strkeys are checksum-checked; database access goes through Prisma.
 - Keys: the keeper key is optional and unprivileged; the webhook secret signs, never travels. The GitHub App key only signs short-lived JWTs; its tokens reach one repo, live in memory, and redirects are refused so they never leave api.github.com.
 - Postgres is never published on the host by default.
+- Nullifier lookups never reach the logs: the route is left out of the access log and the Worker runs with invocation logs off, so no log pairs a client IP with a hash a later claim reveals.
 
 ## Stellar details worth knowing
 

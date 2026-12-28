@@ -306,9 +306,9 @@ class FakeReportStore implements ReportStore {
     }
     return n;
   }
-  async due(now: Date, limit: number) {
+  async due(now: Date, limit: number, tripwire: string) {
     return [...this.rows.values()]
-      .filter((r) => r.status === 'pending' && r.nextAttemptAt <= now)
+      .filter((r) => r.status === 'pending' && r.nextAttemptAt <= now && r.tripwire === tripwire)
       .slice(0, limit)
       .map((r) => ({ ...r }));
   }
@@ -331,8 +331,10 @@ class FakeReportStore implements ReportStore {
   async unknown(claimTx: string, error: string) {
     this.move(claimTx, 'sending', { status: 'unknown', lastError: error });
   }
-  async expireSending(before: Date) {
-    const stale = [...this.rows.values()].filter((r) => r.status === 'sending' && r.updatedAt < before).map((r) => r.claimTx);
+  async expireSending(before: Date, tripwire: string) {
+    const stale = [...this.rows.values()]
+      .filter((r) => r.status === 'sending' && r.updatedAt < before && r.tripwire === tripwire)
+      .map((r) => r.claimTx);
     for (const id of stale) this.move(id, 'sending', { status: 'unknown', lastError: 'lease expired while sending' });
     return stale;
   }
@@ -497,6 +499,20 @@ describe('GithubReporter', () => {
     expect(dump).toContain('Bad credentials');
   });
 
+  test('rows queued by another deployment on a shared database are left alone', async () => {
+    const { t, store, sender, lines, reporter } = setup({ maxAgeSec: 30 });
+    const other = contractId(50);
+    await store.enqueue([{ claimTx: 'cd'.repeat(32), tripwire: other, eventId: claimed.id }]);
+    await store.enqueue([{ claimTx: 'ef'.repeat(32), tripwire: other, eventId: claimed.id }]);
+    await store.begin('ef'.repeat(32));
+    t.now += 11 * 60_000;
+    await reporter.run();
+    expect(sender.calls).toHaveLength(0);
+    expect(store.rows.get('cd'.repeat(32))).toMatchObject({ status: 'pending', attempts: 0 });
+    expect(store.rows.get('ef'.repeat(32))!.status).toBe('sending');
+    expect(alerts(lines, 'GITHUB_REPORT_UNCONFIRMED')).toHaveLength(0);
+  });
+
   test('backoff doubles from a minute and caps at six hours', () => {
     expect(backoffMs(1, null)).toBe(60_000);
     expect(backoffMs(3, null)).toBe(240_000);
@@ -551,6 +567,28 @@ describe('GitHub config', () => {
       expect(issues({ ...gh(), GITHUB_REPORT_REPO: repo })).toContain('GITHUB_REPORT_REPO must be owner/repo');
     }
     expect(issues({ ...gh(), GITHUB_REPORT_SEVERITY: 'urgent' })).toContain('GITHUB_REPORT_SEVERITY');
+  });
+
+  test('the report runs before the ZK claimer pass, so a ZK catch-up cannot starve it', async () => {
+    const zkIds = {
+      ZK_CLAIMER_ID: contractId(60),
+      ZK_TRIPWIRE_ID: contractId(61),
+      RPC_URL: 'http://localhost:9',
+    };
+    const rt = createRuntime(loadConfig({ ...gh(), ...zkIds, LOG_LEVEL: 'silent' }), {
+      prisma: {} as PrismaClient,
+      deployments: new FakeDeployments(),
+      zkProofs: null,
+    });
+    const order: string[] = [];
+    rt.reporter!.run = async () => void order.push('report');
+    // The ZK pass reads its cursor first; stop it there.
+    (rt.store as unknown as { cursor: (id: string) => Promise<never> }).cursor = async (id) => {
+      order.push(id);
+      throw new Error('stop');
+    };
+    await rt.events();
+    expect(order).toEqual(['report', `zk-events:${zkIds.ZK_CLAIMER_ID}`]);
   });
 
   test('the runtime builds a reporter only when configured', () => {

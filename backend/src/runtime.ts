@@ -89,7 +89,6 @@ export function createRuntime(config: Config, deps: RuntimeDeps) {
   const zkIndexer = zkCfg
     ? createZkEventsIndexer({ zk: zkCfg, deployLedger: facts?.deployLedger ?? null, soroban, store, log })
     : null;
-  const indexer = withZkPass(mainIndexer, zkIndexer, log);
   const gh = config.github;
   const reporter = gh
     ? new GithubReporter({
@@ -117,16 +116,21 @@ export function createRuntime(config: Config, deps: RuntimeDeps) {
     chain,
     zk,
     reporter,
-    // Reports run after each indexer tick, even a failed one; run() never throws.
-    events: reporter
-      ? async () => {
-          try {
-            await indexer();
-          } finally {
-            await reporter.run();
+    // Reports run after each fleet tick, even a failed one, and before the ZK pass, whose
+    // catch-up pages would otherwise use up a Worker's subrequests first; run() never throws.
+    events: withZkPass(
+      reporter
+        ? async () => {
+            try {
+              await mainIndexer();
+            } finally {
+              await reporter.run();
+            }
           }
-        }
-      : indexer,
+        : mainIndexer,
+      zkIndexer,
+      log,
+    ),
     keeper: createKeeper({ deployments, soroban, key, log }),
     keepalive: createKeepalive({
       deployments,

@@ -83,6 +83,8 @@ export const v1Routes: FastifyPluginAsync<Opts> = async (app, deps) => {
   app.get<{ Params: NullifierParams }>(
     '/zk/nullifier/:hash',
     {
+      // The access log would pair the client IP with a hash a later claim reveals.
+      logLevel: 'warn',
       // Each uncached hash costs one simulation on the public RPC.
       config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
       schema: { params: nullifierParamsSchema, response: { 200: nullifierResponseSchema } },

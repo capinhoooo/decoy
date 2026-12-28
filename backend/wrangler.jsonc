@@ -7,7 +7,9 @@
   "main": "cloudflare/worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
-  "observability": { "enabled": true },
+  // Invocation logs keep each URL with the client IP for 7 days, which would tie a
+  // /v1/zk/nullifier/<hash> lookup to its sender; console logs stay on.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   // pino's "browser" build lacks the symbols Fastify reads; use its Node entry.
   "alias": { "pino": "./node_modules/pino/pino.js" },
   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "5119e1795a584b80aeb7ada17e890967" }],
@@ -27,6 +29,7 @@
   "env": {
     "rehearsal": {
       "name": "decoy-rehearsal-api",
+      "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
       "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "5119e1795a584b80aeb7ada17e890967" }],
       "triggers": { "crons": ["*/5 * * * *"] },
       "vars": {

@@ -30,9 +30,9 @@ export class PrismaReportStore implements ReportStore {
     return r.count;
   }
 
-  async due(now: Date, limit: number): Promise<ReportRow[]> {
+  async due(now: Date, limit: number, tripwire: string): Promise<ReportRow[]> {
     const rows = await this.prisma.githubReport.findMany({
-      where: { status: 'pending', nextAttemptAt: { lte: now } },
+      where: { status: 'pending', nextAttemptAt: { lte: now }, tripwire },
       orderBy: { createdAt: 'asc' },
       take: limit,
     });
@@ -75,9 +75,9 @@ export class PrismaReportStore implements ReportStore {
     });
   }
 
-  async expireSending(before: Date): Promise<string[]> {
+  async expireSending(before: Date, tripwire: string): Promise<string[]> {
     const stale = await this.prisma.githubReport.findMany({
-      where: { status: 'sending', updatedAt: { lt: before } },
+      where: { status: 'sending', updatedAt: { lt: before }, tripwire },
       select: { claimTx: true },
     });
     if (!stale.length) return [];

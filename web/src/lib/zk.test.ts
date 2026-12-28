@@ -98,6 +98,9 @@ describe('GET /v1/zk parsing', () => {
     const bad = { ...liveBody(), status: { state: 'Frozen', reason: 'Paused', by: C, ledger: 1 } }
     expect(parseZk(bad).ok).toBe(false)
   })
+  it('accepts a fleet with no decoy yet', () => {
+    expect(parseZk({ ...liveBody(), decoy: null }).ok).toBe(true)
+  })
   it('reads a not-deployed reply', () => {
     expect(parseZk({ deployed: false })).toEqual({
       ok: false,

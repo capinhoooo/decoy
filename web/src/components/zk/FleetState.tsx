@@ -31,7 +31,7 @@ export default function FleetState({ view }: { view: ZkView }) {
             <AddressLink value={view.tripwire} />
           </Kv>
           <Kv label="Decoy">
-            <AddressLink value={view.decoy} />
+            {view.decoy ? <AddressLink value={view.decoy} /> : <span>none</span>}
           </Kv>
           {view.production.map((a, i) => (
             <Kv key={a} label={`Production ${i + 1}`}>

@@ -61,6 +61,12 @@ export class TtlCache {
     }
   }
 
+  /** A fresh value, without loading it or touching its eviction order. */
+  peek<T>(key: string): T | undefined {
+    const e = this.entries.get(key) as Entry<T> | undefined;
+    return e && 'value' in e && this.now() - e.at < this.ttlMs ? e.value : undefined;
+  }
+
   get size(): number {
     return this.entries.size;
   }

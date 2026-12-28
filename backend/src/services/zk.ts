@@ -90,6 +90,8 @@ const bytes32 = (hex: string) => xdr.ScVal.scvBytes(Buffer.from(hex, 'hex'));
 /** Claimer and tripwire views read by simulation, plus the claimer events the indexer stored. */
 export class ZkService implements ZkReader {
   private readonly cache: TtlCache;
+  // Lookup keys are client-chosen, so they get their own map and cannot evict the view's entries.
+  private readonly lookups: TtlCache;
   private scopeChecked = false;
 
   constructor(
@@ -106,6 +108,7 @@ export class ZkService implements ZkReader {
     },
   ) {
     this.cache = new TtlCache(deps.cacheTtlMs, Date.now, 1_000, deps.cacheStaleMs);
+    this.lookups = new TtlCache(deps.cacheTtlMs, Date.now, 1_000, deps.cacheStaleMs);
   }
 
   private async deadline<T>(load: Promise<T>): Promise<T> {
@@ -182,14 +185,18 @@ export class ZkService implements ZkReader {
     );
   }
 
-  private spent(zk: ZkConfig, hash: string): Promise<boolean> {
-    return this.cache.get(`zk-spent:${zk.claimerId}:${hash}`, () =>
+  private spent(zk: ZkConfig, hash: string, cache: TtlCache = this.cache): Promise<boolean> {
+    return cache.get(this.spentKey(zk, hash), () =>
       this.guard('is_spent', async () => {
         const v = await this.claimerRead('is_spent', [bytes32(hash)]);
         if (v.type !== 'scvBool') throw new Error(`is_spent returned ${v.type}`);
         return Boolean(scValToNative(v));
       }),
     );
+  }
+
+  private spentKey(zk: ZkConfig, hash: string): string {
+    return `zk-spent:${zk.claimerId}:${hash}`;
   }
 
   async view(): Promise<ZkView | ZkNotDeployed> {
@@ -220,7 +227,10 @@ export class ZkService implements ZkReader {
     const zk = this.zk;
     if (!zk) throw zkNotConfigured();
     if (!HEX32.test(hash)) throw new PublicError(400, 'BAD_REQUEST', 'nullifier hash must be 64 lowercase hex characters');
-    return { nullifierHash: hash, spent: await this.deadline(this.spent(zk, hash)) };
+    // A claim's flag is already cached by the view; anything else goes through the lookup cache.
+    const known = this.cache.peek<boolean>(this.spentKey(zk, hash));
+    const spent = known ?? (await this.deadline(this.spent(zk, hash, this.lookups)));
+    return { nullifierHash: hash, spent };
   }
 }
 

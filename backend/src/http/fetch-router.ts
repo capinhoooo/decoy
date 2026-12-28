@@ -236,7 +236,8 @@ export function createFetchRouter(o: RouterOptions): (req: Request) => Promise<R
         if (err.statusCode >= 500) o.log.warn({ code: err.code }, err.message);
         return json(err.statusCode, error(err.statusCode, err.code, err.message), h, head);
       }
-      o.log.error({ err, path: url.pathname }, 'unhandled error');
+      // The route key, not the path: a nullifier hash must not reach the logs.
+      o.log.error({ err, path: m?.key ?? url.pathname }, 'unhandled error');
       return json(500, error(500, 'INTERNAL', 'Internal Server Error'), h, head);
     }
   };

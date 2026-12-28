@@ -13,10 +13,23 @@ import type { Soroban } from '../src/lib/stellar/soroban.ts';
 import { ContractCallError } from '../src/lib/stellar/errors.ts';
 import { ZkEventError, decodeZkEvent, zkEventsKey } from '../src/lib/stellar/zk-events.ts';
 import { INSTRUCTION_LIMIT, NO_LIMITS, zkFacts } from '../src/lib/zk-proofs.ts';
+import { buildApp } from '../src/app.ts';
+import { createFetchRouter } from '../src/http/fetch-router.ts';
 import { ZkService, type ZkView } from '../src/services/zk.ts';
 import { cursorBefore } from '../src/workers/events.ts';
 import { createZkEventsIndexer, withZkPass, zkCursorId } from '../src/workers/zk-events.ts';
-import { FakeDeployments, FakeEvents, FakeStore, FakeZk, HUNTER, TRIPWIRE, capturingLogger, makeApp } from './helpers.ts';
+import {
+  FakeChain,
+  FakeDeployments,
+  FakeEvents,
+  FakeStore,
+  FakeZk,
+  HUNTER,
+  TRIPWIRE,
+  capturingLogger,
+  makeApp,
+  testConfig,
+} from './helpers.ts';
 
 const silent = createLogger('silent');
 const CLAIMER = fx.claimer;
@@ -490,6 +503,16 @@ describe('ZkService', () => {
     expect(fake.calls.at(-1)).toBe('claimer.is_spent');
   });
 
+  test('a flood of distinct nullifier lookups cannot evict the cached view', async () => {
+    const fake = new FakeSoroban();
+    const s = service(fake, indexed());
+    await s.view();
+    for (let i = 0; i < 1_100; i++) await s.nullifier(i.toString(16).padStart(64, '0'));
+    const before = fake.calls.length;
+    await s.view();
+    expect(fake.calls.slice(before)).toEqual([]);
+  });
+
   test('a claimer that belongs to another tripwire is refused', async () => {
     const fake = new FakeSoroban();
     fake.claimerTripwire = TRIPWIRE;
@@ -598,5 +621,55 @@ describe('GET /v1/zk and /v1/zk/nullifier/:hash', () => {
     const up = await app.inject({ url: `/v1/zk/nullifier/${SPENT}` });
     expect(up.statusCode).toBe(502);
     expect(up.headers['cache-control']).toBeUndefined();
+  });
+});
+
+describe('nullifier lookups stay out of the logs', () => {
+  // A hunter checking an unspent note would pair their IP with the hash their claim later reveals.
+  test('Fastify: no access log line carries the hash, while other routes still log', async () => {
+    const { log, lines } = capturingLogger();
+    log.level = 'info';
+    const events = new FakeEvents();
+    const zk = new FakeZk();
+    zk.failWith = new PublicError(502, 'RPC_UNAVAILABLE', 'Stellar RPC request failed, try again shortly');
+    const app = await buildApp({
+      config: testConfig,
+      logger: log,
+      chain: new FakeChain(),
+      events,
+      alerts: events,
+      db: events,
+      deployments: new FakeDeployments(),
+      zk,
+    });
+    await app.inject({ url: `/v1/zk/nullifier/${UNSPENT}`, remoteAddress: '203.0.113.7' });
+    await app.inject({ url: '/v1/zk', remoteAddress: '203.0.113.7' });
+    await app.close();
+    const dump = JSON.stringify(lines);
+    expect(dump).not.toContain(UNSPENT);
+    expect(lines.some((l) => (l.req as { url?: string } | undefined)?.url === '/v1/zk')).toBe(true);
+  });
+
+  test('Worker router: an unhandled error logs the route, not the hash', async () => {
+    const { log, lines } = capturingLogger();
+    const events = new FakeEvents();
+    const zk = new FakeZk();
+    zk.failWith = new Error('boom');
+    const router = createFetchRouter({
+      chain: new FakeChain(),
+      events,
+      alerts: events,
+      db: events,
+      deployments: new FakeDeployments(),
+      zk,
+      corsOrigins: [],
+      rateLimitMax: 100,
+      log,
+    });
+    const res = await router(new Request(`http://api.test/v1/zk/nullifier/${UNSPENT}`));
+    expect(res.status).toBe(500);
+    const dump = JSON.stringify(lines);
+    expect(dump).toContain('/v1/zk/nullifier/:hash');
+    expect(dump).not.toContain(UNSPENT);
   });
 });

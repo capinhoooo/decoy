@@ -21,7 +21,8 @@ export interface ReportStore {
   recentClaims(tripwire: string, since: Date, limit: number): Promise<DecodedEvent[]>;
   /** Inserts rows whose claim tx has none yet; returns how many were new. */
   enqueue(rows: { claimTx: string; tripwire: string; eventId: string }[]): Promise<number>;
-  due(now: Date, limit: number): Promise<ReportRow[]>;
+  /** Due rows of one tripwire: deployments may share a database but file to different repos. */
+  due(now: Date, limit: number, tripwire: string): Promise<ReportRow[]>;
   /** pending -> sending and attempts + 1; false when another run took the row. */
   begin(claimTx: string): Promise<boolean>;
   filed(claimTx: string, r: FiledReport): Promise<void>;
@@ -29,8 +30,8 @@ export interface ReportStore {
   retry(claimTx: string, error: string, next: Date): Promise<void>;
   /** sending -> unknown: GitHub may hold the report, so it is never sent again automatically. */
   unknown(claimTx: string, error: string): Promise<void>;
-  /** Moves rows stuck in sending since before `before` to unknown; returns their claim txs. */
-  expireSending(before: Date): Promise<string[]>;
+  /** Moves a tripwire's rows stuck in sending since before `before` to unknown; returns their claim txs. */
+  expireSending(before: Date, tripwire: string): Promise<string[]>;
   txEvents(tripwire: string, txHash: string): Promise<DecodedEvent[]>;
 }
 
@@ -84,17 +85,18 @@ export class GithubReporter {
     if (this.now() - this.lastRun < MIN_RUN_GAP_MS) return;
     this.lastRun = this.now();
     try {
-      await this.expireLeases();
       const dep = this.d.deployments.current();
-      if (dep) await this.enqueue(dep.tripwireId);
-      for (const row of await this.d.store.due(new Date(this.now()), MAX_PER_RUN)) await this.file(row);
+      if (!dep) return;
+      await this.expireLeases(dep.tripwireId);
+      await this.enqueue(dep.tripwireId);
+      for (const row of await this.d.store.due(new Date(this.now()), MAX_PER_RUN, dep.tripwireId)) await this.file(row);
     } catch (err) {
       this.d.log.error({ alert: 'GITHUB_REPORT_FAILED', error: message(err) }, 'github report: run failed, retrying next run');
     }
   }
 
-  private async expireLeases(): Promise<void> {
-    for (const claimTx of await this.d.store.expireSending(new Date(this.now() - LEASE_MS))) {
+  private async expireLeases(tripwire: string): Promise<void> {
+    for (const claimTx of await this.d.store.expireSending(new Date(this.now() - LEASE_MS), tripwire)) {
       this.d.log.error(
         { alert: 'GITHUB_REPORT_UNCONFIRMED', claimTx, repo: this.d.repo },
         'github report: a run died mid request; check the repo for this tx before re-queueing',

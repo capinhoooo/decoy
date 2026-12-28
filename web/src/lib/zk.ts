@@ -48,7 +48,7 @@ const zkDeployed = z.object({
   network: z.string().max(32),
   claimer: contractId,
   tripwire: contractId,
-  decoy: contractId,
+  decoy: contractId.nullable(),
   production: z.array(contractId).max(32),
   status: zkStatus,
   versions: z.array(z.number().int().nonnegative()).max(64),

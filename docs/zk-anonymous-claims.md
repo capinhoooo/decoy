@@ -92,7 +92,7 @@ The bounty can go to a G address that has never transacted, as long as the bount
 | Claimer with the real tripwire, pool_v1, pool_frozen and Registry fixture builds from `contracts/target` | 24 passing | `cargo test --locked` in `zk/anon_claim_contract` |
 | Existing contracts, unchanged | 49 passing | `cargo test --locked` in `contracts/` |
 | Keyless on-chain checks, including the ZK fleet | 99 passing | `bun run verify` |
-| Backend ZK indexer, decoder (real testnet events), API on Fastify and Workers | 61 of the backend's 344 | `bun test` in `backend/` |
+| Backend ZK indexer, decoder (real testnet events), API on Fastify and Workers | 64 of the backend's 350 | `bun test` in `backend/` |
 | Website ZK data, nullifier validation, fallback | 20 of the web's 38 | `bun run test` in `web/` |
 | All of the above except `verify` | | `bun run test` from the repo root (skips the circuit tests if nargo is missing) |
 
@@ -246,6 +246,7 @@ The review also hardened the tooling: `zk:claim` refuses to run without the ZK k
 - **Guessable Wasm.** A copier who can predict the exact Wasm bytes, such as the public `exploit_demo`, can commit a note for its hash before the announcement and race the claim.
 - **Local and network linkage.** `bun run zk:claim` keeps the hunter and relayer keys in one file, `.decoy-zk-keys.json`, which `zk:rehearsal` also uses and whose `hunter` and `relayer` accounts `proofs/zk.json` names. Run without the `package.json` variables, `bun src/zk-claim.ts` falls back to `.decoy-keys.json`, whose `hunter` is the main fleet's public demo hunter, and `--send` would append to `proofs/testnet.json`. Use fresh keys kept apart, and submit the hunter's commit and the relayer's calls from different networks or RPC providers: the RPC operator sees both, and a short gap between commit and announcement narrows the set. The note's nullifier and secret are passed to `zkwit` on the command line, visible to other local users in `ps`, and stay on disk in `zk/anon_claim/Claim.toml` and `target/claim.gz` after proving.
 - **No relayer service.** The relayer here is a script account.
+- **The nullifier checker sees who asks.** `/v1/zk/nullifier/<hash>` and the `/zk` checker send the hash, with your IP, to the API and its host. The backend keeps these lookups out of its access log and the Worker has invocation logs off, but the host and the RPC behind it still see the request. A note's nullifier hash is unknown until its claim, so check only hashes that are already public, never your own unspent note.
 
 ## Not feasible: proving the exploit without revealing it
 

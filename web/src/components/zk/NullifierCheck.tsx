@@ -32,6 +32,10 @@ export default function NullifierCheck() {
         Paste a hash to see whether it has been spent. The check looks up the
         hash only; it cannot tell which note it came from.
       </p>
+      <p className="mb-5 max-w-2xl text-sm">
+        The API sees your IP next to the hash you check. Your own note's hash
+        stays secret until you claim, so don't paste it here before then.
+      </p>
       <form onSubmit={submit} noValidate className="flex flex-col gap-3">
         <label htmlFor="nullifier" className="text-sm text-deep">
           Nullifier hash (64 hex characters)
