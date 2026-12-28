@@ -25,6 +25,7 @@ TanStack Start with React 19, Tailwind 4, GSAP and Lenis. It reads the backend A
 - [Cards and motion](#cards-and-motion)
 - [Run](#run)
 - [Tests and checks](#tests-and-checks)
+- [End-to-end tests](#end-to-end-tests)
 - [Security](#security)
 - [Layout](#layout)
 
@@ -91,6 +92,40 @@ bun run lint
 ```
 
 18 pass on 2026-12-24. `bun audit` reports no critical advisories in shipped dependencies (2026-12-25).
+
+## End-to-end tests
+
+A real Chromium drives the deployed pages against the real API and real testnet data. Nothing is mocked: the only intercepted call is an aborted request in the offline-fallback test. It is not part of `bun run test` at the repo root, which stays offline.
+
+```sh
+cd web
+bun install
+bunx playwright install chromium             # once
+BASE_URL=http://localhost:3200 API_URL=http://localhost:3700 bun run test:e2e
+```
+
+`bun run test:e2e` from the repo root does the same in `web/`. `BASE_URL` and `API_URL` default to the `docker compose up` ports above. Run it against a **production build** (the Docker image or `bun run build`): the dev server sends no CSP, so the header tests fail there. Two Playwright projects run every test: `desktop` (1440x900) and `mobile` (390x844).
+
+| Target | Command |
+|---|---|
+| Local stack | `docker compose up -d`, wait about 90 s for the indexer, then `bun run test:e2e` |
+| Isolated stack | `BASE_URL=http://localhost:3266 API_URL=http://localhost:3766 bun run test:e2e` after `docker compose -p decoy-e2e up -d --build` with `WEB_HOST_PORT=3266 API_HOST_PORT=3766 DB_HOST_PORT=5466 VITE_API_URL=http://localhost:3766 CORS_ORIGINS=http://localhost:3266` |
+| Live site, read only | `BASE_URL=https://decoy-web.decoy-backend.workers.dev API_URL=https://decoy-api.decoy-backend.workers.dev bun run test:e2e` |
+
+Useful flags: `--project=desktop`, `-g "@zk"` for the anonymous-claim tests, `-g "^(?!.*@zk)"` to leave them out, `E2E_WORKERS=1` on a slow link. The HTML report lands in `e2e-report/`.
+
+What it covers, per page (`/`, `/fleet`, `/hunt`, `/timeline`, `/lp`, `/proofs`, `/zk`, a 404):
+
+- HTTP status, title, one `h1`, no console error, no page error, no failed request, no horizontal overflow at 390 px.
+- Every header link, including ZK, on desktop and in the mobile menu.
+- Page content against the same API the page read: tripwire and claimer ids in their shortened form, status, versions, pool rows, event and alert counts, claim transactions, the live verify checks, the commitment from the tripwire's own `commitment_of`.
+- `/zk`: the "Live from the API" chip, the nullifier checker (`Spent` for the recorded nullifier, `Not spent` for a random one, a message and no request for bad input), every copy button against the exact command, and the "From recorded proof" fallback with the API aborted.
+- Explorer links match `stellar.expert/explorer/testnet/(tx|contract|account)/...` with a valid id, and every external link carries `noopener noreferrer`.
+- Security: CSP with a restricted `script-src` (`'self'` and `'unsafe-inline'` only, which TanStack Start hydration needs), `X-Frame-Options: DENY`, `nosniff`, HSTS over https, no inline handlers, no foreign scripts, frames or cookies, no origin outside the allowlist, and `<img src=x onerror=alert(1)>` rejected in every input and never rendered.
+
+Tests whose title starts with `@zk` need an API that serves `/v1/zk` and a web build with `/zk`. A deployment from before the ZK release fails them on purpose, so a redeploy is visible.
+
+**Signing is manual.** Albedo asks for a wallet password, so no browser test can sign. The suite checks the UI around it instead: with no wallet, Connect is enabled, Commit, Claim, Poke, Trip breach and Bump TTLs are disabled, and each says why. To check signing by hand, connect a funded testnet wallet on `/hunt`, commit an exploit, wait one ledger and simulate the claim; or press Bump TTLs on `/fleet`. See [Wallet actions](#wallet-actions) for what was confirmed on chain.
 
 ## Security
 

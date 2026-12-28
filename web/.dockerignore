@@ -9,3 +9,7 @@ node_modules
 !.env.example
 *.log
 .DS_Store
+e2e
+e2e-report
+e2e-results
+playwright.config.ts

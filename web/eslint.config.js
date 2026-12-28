@@ -13,6 +13,8 @@ export default [
       '.output/**',
       '.netlify/**',
       'dist/**',
+      'e2e-report/**',
+      'e2e-results/**',
     ],
   },
   ...tanstackConfig,

@@ -465,6 +465,7 @@ cd web && cp .env.example .env && bun install && bun run dev
 ```sh
 bun run test       # contracts (49), ZK claimer (24) and circuit (12), scripts (28), backend (368), web (39)
 bun run verify     # every on-chain claim, public RPC only
+bun run test:e2e   # real Chromium against a running stack or the live site, not part of `bun run test` ([web/README.md](web/README.md#end-to-end-tests))
 bun run reproduce  # SEP-58: rebuild in the pinned image, compare with the deployed hashes
 ```
 

@@ -22,3 +22,7 @@ memory/
 # Local design captures and screenshots, not part of the app.
 .shots/
 .reanimate/
+
+# Playwright end-to-end output
+e2e-report/
+e2e-results/

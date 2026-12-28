@@ -13,6 +13,8 @@ interface SectionHeadingProps {
   before: string
   after: string
   pill: { label: string; to: LinkProps['to'] }
+  /** The page's only h1 sets this; every other use stays an h2. */
+  as?: 'h1' | 'h2'
   /** Pinned heading sits behind the card row and releases after 330px. */
   className?: string
 }
@@ -22,6 +24,7 @@ export default function SectionHeading({
   before,
   after,
   pill,
+  as: Heading = 'h2',
   className,
 }: SectionHeadingProps) {
   const wrap = useRef<HTMLDivElement>(null)
@@ -72,7 +75,7 @@ export default function SectionHeading({
         className,
       )}
     >
-      <h2
+      <Heading
         ref={title}
         id={id}
         className="h-section max-w-[1100px] origin-center will-change-transform"
@@ -83,7 +86,7 @@ export default function SectionHeading({
           className="inline-block h-[0.8em] w-auto align-[-0.02em] text-lagoon"
         />{' '}
         {after}
-      </h2>
+      </Heading>
       <Link
         to={pill.to}
         className="mt-8 inline-flex items-center rounded-full bg-white px-5 py-2.5 text-xl leading-7 font-normal text-abyss transition-[transform,background-color] duration-[400ms] ease-spring hover:scale-105 hover:bg-sky motion-reduce:transition-none sm:mt-12"

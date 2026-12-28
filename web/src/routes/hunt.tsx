@@ -193,6 +193,7 @@ function HuntPage() {
         <section aria-labelledby="hunt-title" className="mb-16">
           <SectionHeading
             id="hunt-title"
+            as="h1"
             before="Break the"
             after="decoy, get paid on chain"
             pill={{ label: 'How it works', to: '/timeline' }}
