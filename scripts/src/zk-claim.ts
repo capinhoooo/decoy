@@ -15,8 +15,13 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { scValToNative } from "@stellar/stellar-sdk";
-import { explorer, invoke, loadKeys, read, readProofs, sc, submit, writeProofs } from "./lib/chain";
+import { basename } from "node:path";
+import { KEYS, PROOFS, explorer, invoke, loadKeys, read, readProofs, sc, submit, writeProofs } from "./lib/chain";
 import { claimOp, envelopeSize, loadNote, measure, newNote, prove, saveNote } from "./lib/zk";
+
+// Run directly, chain.ts would fall back to the main fleet's keys and proofs/testnet.json.
+if (basename(PROOFS) !== "zk.json") throw new Error(`PROOFS_PATH must point at proofs/zk.json, not ${PROOFS}`);
+if (basename(KEYS) !== ".decoy-zk-keys.json") throw new Error(`KEYS_PATH must point at .decoy-zk-keys.json, not ${KEYS}`);
 
 const [cmd, ...args] = process.argv.slice(2);
 const proofs = readProofs();
