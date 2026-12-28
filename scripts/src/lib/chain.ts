@@ -2,7 +2,6 @@ import {
   Account,
   Address,
   Asset,
-  BASE_FEE,
   Contract,
   Keypair,
   Networks,
@@ -28,6 +27,8 @@ export const KEYS = process.env.KEYS_PATH ? resolve(process.env.KEYS_PATH) : res
 export const RPC_URL = process.env.RPC_URL ?? "https://soroban-testnet.stellar.org";
 export const PASSPHRASE = process.env.NETWORK_PASSPHRASE ?? Networks.TESTNET;
 export const server = new rpc.Server(RPC_URL);
+// The 100-stroop minimum gets dropped whenever testnet Soroban inclusion fees rise above it.
+export const INCLUSION_FEE = process.env.INCLUSION_FEE ?? "10000";
 export const HORIZON_URL = process.env.HORIZON_URL ?? "https://horizon-testnet.stellar.org";
 const NULL_ACCOUNT = StrKey.encodeEd25519PublicKey(Buffer.alloc(32));
 
@@ -95,7 +96,7 @@ export async function submit(
   label: string,
 ): Promise<{ proof: TxProof; returnValue?: xdr.ScVal }> {
   const account = await retry(() => server.getAccount(source.publicKey()));
-  const raw = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+  const raw = new TransactionBuilder(account, { fee: INCLUSION_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(op)
     .setTimeout(60)
     .build();
@@ -140,7 +141,7 @@ export async function submit(
 /** Extends ledger entries we do not own (permissionless) to `extendTo` ledgers; the source pays the rent. */
 export async function extendTtl(source: Keypair, keys: xdr.LedgerKey[], extendTo: number, label: string) {
   const account = await retry(() => server.getAccount(source.publicKey()));
-  const raw = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+  const raw = new TransactionBuilder(account, { fee: INCLUSION_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(Operation.extendFootprintTtl({ extendTo }))
     .setSorobanData(new SorobanDataBuilder().setReadOnly(keys).build())
     .setTimeout(60)
@@ -163,7 +164,7 @@ export function invoke(contractId: string, method: string, args: xdr.ScVal[]): x
 /** Read-only call: simulated from a null source account, nothing is signed or sent. */
 export async function read(contractId: string, method: string, args: xdr.ScVal[] = []) {
   const tx = new TransactionBuilder(new Account(NULL_ACCOUNT, "0"), {
-    fee: BASE_FEE,
+    fee: INCLUSION_FEE,
     networkPassphrase: PASSPHRASE,
   })
     .addOperation(invoke(contractId, method, args))
@@ -244,7 +245,7 @@ export async function topUp(target: Keypair, minXlm: number) {
 
 async function submitClassic(source: Keypair, op: xdr.Operation) {
   const account = await server.getAccount(source.publicKey());
-  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+  const tx = new TransactionBuilder(account, { fee: INCLUSION_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(op)
     .setTimeout(60)
     .build();
@@ -304,7 +305,7 @@ export async function expectFailure(
   op: xdr.Operation,
 ): Promise<{ error: string; code?: number }> {
   const account = await server.getAccount(source);
-  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+  const tx = new TransactionBuilder(account, { fee: INCLUSION_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(op)
     .setTimeout(60)
     .build();
