@@ -9,9 +9,13 @@ import { PrismaClient as WorkersPrisma } from '../prisma/generated-workers/clien
 import { loadConfig } from '../src/config.ts';
 import { createFetchRouter } from '../src/http/fetch-router.ts';
 import { StaticDeploymentSource } from '../src/lib/deployment.ts';
+import { setInFlightSharing } from '../src/lib/cache.ts';
 import { createLogger } from '../src/lib/logger.ts';
 import type { PrismaClient } from '../src/lib/prisma.ts';
 import { createRuntime } from '../src/runtime.ts';
+
+// A promise settles only in the request that created it, so no load may be shared across requests.
+setInFlightSharing(false);
 
 type Env = Record<string, unknown> & {
   DATABASE_URL: string;

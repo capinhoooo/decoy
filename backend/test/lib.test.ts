@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Address } from '@stellar/stellar-sdk';
-import { TtlCache } from '../src/lib/cache.ts';
+import { TtlCache, setInFlightSharing } from '../src/lib/cache.ts';
 import { toJsonSafe } from '../src/lib/json.ts';
 import { POOL_ERRORS, contractCallError } from '../src/lib/stellar/errors.ts';
 import { RpcError, isRetryable, withRetry } from '../src/lib/stellar/rpc.ts';
@@ -148,5 +148,38 @@ describe('toJsonSafe', () => {
       u: undefined,
     });
     expect(v).toEqual({ n: '1180591620717411303424', b: 'dead', a: TRIPWIRE, m: { k: '1' }, u: null });
+  });
+});
+
+describe('TtlCache without in-flight sharing (Cloudflare Workers)', () => {
+  const never = () => new Promise<number>(() => {});
+
+  test('a load that never settles for one request does not hang the next', async () => {
+    setInFlightSharing(false);
+    try {
+      const c = new TtlCache(1_000);
+      void c.get('k', never);
+      const next = await Promise.race([c.get<number>('k', async () => 7), Bun.sleep(200).then(() => 'hung')]);
+      expect(next).toBe(7);
+    } finally {
+      setInFlightSharing(true);
+    }
+  });
+
+  test('a stale value is refreshed in the caller, and covers a failed refresh', async () => {
+    setInFlightSharing(false);
+    try {
+      let t = 0;
+      const c = new TtlCache(10, () => t, 1_000, 100);
+      expect(await c.get('k', async () => 1)).toBe(1);
+      t = 50;
+      expect(await c.get('k', async () => 2)).toBe(2);
+      t = 100;
+      expect(await c.get<number>('k', async () => Promise.reject(new Error('rpc down')))).toBe(2);
+      t = 1_000;
+      await expect(c.get('k', async () => Promise.reject(new Error('rpc down')))).rejects.toThrow('rpc down');
+    } finally {
+      setInFlightSharing(true);
+    }
   });
 });

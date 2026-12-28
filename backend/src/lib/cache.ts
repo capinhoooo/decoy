@@ -1,3 +1,11 @@
+// Cloudflare Workers settle a promise only in the request that created it: a load shared with,
+// or left running for, another request never settles there. Workers turn this off at startup.
+let shareInFlight = true;
+
+export function setInFlightSharing(on: boolean): void {
+  shareInFlight = on;
+}
+
 interface Entry<T> {
   at: number;
   value?: T;
@@ -35,6 +43,7 @@ export class TtlCache {
     const e = this.entries.get(key) as Entry<T> | undefined;
     const fresh = e && 'value' in e && this.now() - e.at < this.ttlMs;
     if (fresh) return e.value as T;
+    if (!shareInFlight) return this.loadHere(key, e, load);
     const usable = e && 'value' in e && this.now() - e.at < this.ttlMs + this.staleMs;
     if (usable) {
       if (!e.pending) this.refresh(key, e, load).catch(() => {});
@@ -57,6 +66,18 @@ export class TtlCache {
       // A failed refresh keeps the stale value until its window ends; a failed cold load caches nothing.
       if (cur && 'value' in cur) this.put(key, { at: cur.at, value: cur.value as T });
       else this.entries.delete(key);
+      throw err;
+    }
+  }
+
+  /** Loads in the caller's own request; a stale value still inside its window covers a failure. */
+  private async loadHere<T>(key: string, prev: Entry<T> | undefined, load: () => Promise<T>): Promise<T> {
+    try {
+      const value = await load();
+      this.put(key, { at: this.now(), value });
+      return value;
+    } catch (err) {
+      if (prev && 'value' in prev && this.now() - prev.at < this.ttlMs + this.staleMs) return prev.value as T;
       throw err;
     }
   }
