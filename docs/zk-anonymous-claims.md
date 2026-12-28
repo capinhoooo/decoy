@@ -1,8 +1,8 @@
 # Anonymous claims with zero knowledge
 
-Status: built, tested and run on testnet on branch `feature/zk-claims`, against a separate throwaway fleet. The main fleet, the rehearsal fleet and their proofs are untouched, and so is the tripwire code. The verifier's ZK path is unaudited beta code.
+Status: built, tested, security reviewed and run on testnet against a separate throwaway fleet. The backend indexes the claimer and serves it at `GET /v1/zk`, the website shows it at `/zk`, and `bun run verify` checks it. The main fleet, the rehearsal fleet, their proofs and the tripwire code are untouched. The verifier's ZK path is unaudited beta code.
 
-**The testnet claimers run older code.** An internal review (branch `fix/zk-audit`) compiled the verification key into the claimer and made `announce` keep a usable root alive. The repo now builds claimer Wasm `a9c53143…` (49,633 B), not the `456b35be…` that the testnet claimers below run. Those claimers take their key as a constructor argument, and `zk:rehearsal` passed the fixture key. A new ZK fleet is needed before the repo code and testnet match again.
+The claimer on testnet runs Wasm `a9c53143…` (49,633 B), the same bytes the repo builds after the [security review](#security-review); `bun run verify` checks the hash.
 
 ## Contents
 
@@ -10,6 +10,8 @@ Status: built, tested and run on testnet on branch `feature/zk-claims`, against 
 - [Design](#design)
 - [Tests](#tests)
 - [Testnet run](#testnet-run)
+- [Backend, website and CLI](#backend-website-and-cli)
+- [Security review](#security-review)
 - [Measured](#measured)
 - [Toolchain](#toolchain)
 - [Reproduce](#reproduce)
@@ -89,7 +91,10 @@ The bounty can go to a G address that has never transacted, as long as the bount
 | Circuit | 12 passing | `nargo test` in `zk/anon_claim` |
 | Claimer with the real tripwire, pool_v1, pool_frozen and Registry fixture builds from `contracts/target` | 24 passing | `cargo test --locked` in `zk/anon_claim_contract` |
 | Existing contracts, unchanged | 49 passing | `cargo test --locked` in `contracts/` |
-| Keyless on-chain checks, including the ZK fleet | 102 passing | `bun run verify` |
+| Keyless on-chain checks, including the ZK fleet | 99 passing | `bun run verify` |
+| Backend ZK indexer, decoder (real testnet events), API on Fastify and Workers | 61 of the backend's 344 | `bun test` in `backend/` |
+| Website ZK data, nullifier validation, fallback | 20 of the web's 38 | `bun run test` in `web/` |
+| All of the above except `verify` | | `bun run test` from the repo root (skips the circuit tests if nargo is missing) |
 
 The claimer tests cover:
 
@@ -117,57 +122,57 @@ Every claim in the tests runs with no auth mocked, so neither hunter nor relayer
 
 | Contract | ID |
 |---|---|
-| Tripwire (release Wasm `967c0114…`) | `CAZ224YPQRHZD2E2JVNITEQEL7KBZBNIUX3N3NLQTDU36FSLPNCFQKTT` |
-| Decoy pool (pool_v1) | `CBQ3VYMZH3CSJ5ZWARVKCE67ADSHRYM5SZWHZVGJ5ZVUF42AFKQZXD6Q` |
-| Production pools | `CDZM3ACGWPRMJMDTN7ZYJYG5TZU33KIGTQHT4PWUPXKRP5LM42PPZQEW`, `CAWGW4UYYDIQCYTUMFNBFHN66D7IQY2HOFAQAGVIYHDQALDYPVUUAM3N` |
-| Claimer (Wasm `456b35be…`) | `CDBI25ITCQBIBEBZQ2BALAQTLJU5REWUST5EXKIDJYNDQQUCWDV4R6ZY` |
-| Exploit, deployed by the claimer | `CB5NZYSTCVL3IRDVBNOLPYVS2R6TYZCTYVBKRZDUGLFZFMAIOZBNKQSW` |
-| Recipient (new account) | `GBVO3HFCTIBRGCCNLAGBZ63VYZUBLBQOQM2YNIB43COFDL2U6GHXQWR6` |
+| Tripwire (release Wasm `967c0114…`) | `CDJAZSFATL3YGUR6U7ETOZGLLLHULL5MZ75U3MPEYRHVLAR5MDV33R66` |
+| Decoy pool (pool_v1) | `CAV2SXLXOGVEKH5E6LS3OGAUKA4472W3NRSSSAQUQ6FNBSI3X76PBQJ4` |
+| Production pools | `CDUIVB7IYCSZ4LXBGSGEYUR4L22ZN7HZDDWRT7SBKSCPEDH3ZAHYXWH3`, `CA732XHR2WSXAAQTOXDU2BDW7IAJHEVGLV3D5STK7O4WGNLMVNP3XFYD` |
+| Claimer (Wasm `a9c53143…`) | `CDZOQRGYXV3SSWECB3R4CHZNEQQ6DAXFTM2Y2ZFLIR3WTG2W3LQ476ZF` |
+| Exploit, deployed by the claimer | `CD5UBRSDBZJQV2LUH22NLGXIPCASCPVTIU6PUYTDXHTPELYISVCEEFZS` |
+| Recipient (new account) | `GDCM2M6Z3HGC7BO4BNDKGZXXFILQ7EXBFKJMUZ63FNFYOZC7NXMUXF5I` |
 
 | Step | Transaction |
 |---|---|
-| Deploy tripwire | `c931887f93def89efcaa55050c6c40ab62aa0f181e6f8fd50a29943cf01f02ae` |
-| Deploy fleet | `8b8fb867e0af61be8234ab73b4ac7ec45278c2e9f90976174de6e11b0978865f` |
-| Fund bounty (100 XLM) | `9214218eb1cb22dfba14df63f9492bef07d4422adcf404a158821fce80c15a07` |
-| Deploy claimer | `9bc528c899208efa146f5cd89fb322b3eb8d9f04c9fdc81a6b00081bdc9afffb` |
-| Hunter commits the note (leaf 1 of 3) | `e7871ef6213a037d23002bf3df1f3eac2aa2459368cf5f2d0ed6af30451bf21c` |
-| Relayer announces; claimer commits to the tripwire | `8c0641a9db1915d19a5d46b70a23424ced41d04f24326040c3bcda6e1ed53c9d` |
-| Claimer deploys the exploit | `46d13b42ef89f18b6d3471110f01d3e6cb6bf856cf1246de01861e4b6f2bfcde` |
-| `claim_anon` by the relayer | `b82d2e036f9038fd78e5a97648654b293d6c57fd437d33144f2a4ea60746ea13` |
+| Deploy tripwire | `528bb781b6c62fec42c423c1242847331c403accf737a9bc65cd7d436b8f695b` |
+| Deploy fleet | `5da84b679af34f8536667b4057b8861cf5d4a147fb7455760591247f43ddf2e9` |
+| Fund bounty (100 XLM) | `771e73dd57b70f5bae0689fa1860611587ea3531eba75821e3766967300a8667` |
+| Upload claimer Wasm | `1d0425530e10a0abf56d25bbba7ae93a03b4904378a08f4fbd15e82a04259c53` |
+| Deploy claimer | `7c122cc9db9803689cc70ab118d75d13d80c18c77de1204371f397ce9956af0d` |
+| Hunter commits the note (leaf 1 of 3) | `754776f4f3a9b8bc3920a48ee5004642f537988528d4c4a978ea3dc12864e3b3` |
+| Relayer announces; claimer commits to the tripwire | `8141f12b6af83f07c6d29545520a17d549ec6a60a0acd5a3498eff7e8d79b0c0` |
+| Claimer deploys the exploit | `0b170ea907840abe92e9d71098250101fadb675ffeed95215a1dc8bef7636cce` |
+| `claim_anon` by the relayer | `e5dcae4a3542efd81cb72bd2a08df8701085a268a0703b5d4c241a8548229a78` |
 
-Seeding, pokes, other leaves and exploit funding are also in `proofs/zk.json` (19 transactions). After the claim: `getTransaction` SUCCESS, the tripwire status is `["Frozen",["Claimed","CDBI25IT…"],6474563]`, versions `[99,99,99]`, the recipient holds 100 XLM, and nullifier hash `0a50a9dd…` is spent. A replay of the same note, simulated on testnet, is refused with `Error(Contract, #308)`.
+Seeding, pokes, other leaves and exploit funding are also in `proofs/zk.json` (19 transactions). After the claim: `getTransaction` SUCCESS, the tripwire status is `["Frozen",["Claimed","CDZOQRGY…"],6482347]`, versions `[99,99,99]`, the recipient holds 100 XLM, and nullifier hash `24ed8970…` is spent. The same `claim_anon` simulated again on testnet is refused with `Error(Contract, #308)`.
 
-**Hunter tool on a second fleet.** An earlier run stopped before its claim on a parsing bug (since fixed). Its fleet was then claimed with `bun run zk:claim claim <recipient> --send`, which built the witness from live events, proved with bb and submitted through the relayer:
-
-- tripwire `CCJDTBTQZUYA6WDVKKTIBVZCSNI5SPVE3GOSIYABUWGFPRIH72SQBXSQ`
-- claimer `CBFJQ6OLOJM7DD3NLGWGXKWCQKH7LQWAEXHPILTTFUCXCYN4PA2I5H7Y`
-- claimer Wasm upload `882f125df9cfcc08ed84ab9d644e70f1225060ad69bea1854482897f4195647d`
-- claim `466d2a3205935cf7912844aba9eed68d1b2f7fb57d5764dccfdf42ddc51ee68e`, paid to new account `GCI7D5FD2AE4X2JELEWC6CQZAOWQUAPMIWVZPJWEJPVKJGZKFLOVSL7I`
-
-It is recorded under `hunterRuns` in `proofs/zk.json`, and `verify` checks it.
+An earlier fleet (claimer `CDBI25IT…`, claim `b82d2e03…`) and a second one claimed with `bun run zk:claim claim <recipient> --send` (claimer `CBFJQ6OL…`, claim `466d2a32…`) ran the claimer from before the security review. Both claims succeeded; they are left on chain but no longer recorded, because that code had the key-substitution bug below.
 
 **What this run does not show.** One operator played every role and the evidence file names the hunter's leaf, so it shows the mechanics, not anonymity. The anonymity set is three leaves, two of them filler. The exploit Wasm was already on chain from the rehearsal fleet, so "announce before upload" was not exercised on testnet; the copier cases are covered by the local tests.
 
+## Backend, website and CLI
+
+- **API.** The backend indexes the claimer's `committed`, `announced` and `anon_claimed` events into the existing event table under the key `zk:<claimer>`, with its own cursor, so the main fleet's `/v1/events`, alerts and keeper never see them (a test checks the main responses stay byte-identical). `GET /v1/zk` returns the ZK fleet's status and versions, the note tree size and latest root, the indexed events and the claims with their spent flag, and the measured limits. `GET /v1/zk/nullifier/<64 hex>` answers whether a note was spent, validated before any RPC call and rate limited. Both run on Fastify and on Cloudflare Workers. Set `ZK_CLAIMER_ID` and `ZK_TRIPWIRE_ID` to turn it on ([backend/README.md](../backend/README.md)).
+- **Website.** `/zk` shows the live state from `/v1/zk`, the event timeline and claims, a nullifier checker, the hunter steps with copyable commands, the measured costs and these limits. If the API is unreachable it renders the recorded run from `proofs/zk.json` and says so. The home page links to it and `/proofs` lists the ZK transactions. Proving stays in the CLI.
+- **CLI.** `stellar decoy zk [--nullifier <hex>]` reads the claimer, the ZK fleet's status, the note count and root, and whether a nullifier is spent. It signs nothing.
+
 ## Measured
 
-Local figures are for the current code; testnet figures are for the `456b35be…` claimer.
+Local and testnet figures are both for the reviewed claimer `a9c53143…`.
 
 | What | Local test Env (release Wasm, mainnet limits enforced) | Testnet |
 |---|---|---|
-| `claim_anon` CPU (verify, exploit run, freeze, payout) | 112,212,879 instructions | 117,972,828 instructions (simulation), 29.5 percent of the 400M limit |
-| `claim_anon` ledger entries | 30 read, 13 written | 17 read-only, 13 read-write footprint (limit 400) |
+| `claim_anon` CPU (verify, exploit run, freeze, payout) | 112,212,879 instructions | 117,838,752 instructions (simulation), 29.5 percent of the 400M limit |
+| `claim_anon` ledger entries | 30 read, 13 written | 16 read-only, 13 read-write footprint (limit 400) |
 | `claim_anon` write bytes | 2,904 B | 2,776 B (limit 132,096) |
 | `claim_anon` memory | 9.3 MB (limit 40 MiB) | |
-| `claim_anon` envelope | | 10,396 B with the 7,616 B proof (limit 132,096) |
-| `claim_anon` fee | | 0.0106 XLM charged |
-| `commit` | 23,060,145 instructions | 24,068,339 instructions, 0.0015 XLM |
-| `announce` (includes the tripwire commit) | 2,308,702 instructions | 2,523,879 instructions, 0.0015 XLM |
-| `deploy_exploit` | | 1,407,083 instructions, 0.0016 XLM |
-| Claimer Wasm upload, 47,880 B | | 4.4593 XLM simulated, 3.8782 XLM charged (first upload, `882f125d…`) |
-| Deploy claimer | | 0.0423 XLM |
-| Proving | about 0.1 s for `bb prove` on an Apple M1 | 5.1 s from reading events to a locally verified proof, including `cargo run`, nargo and bb |
+| `claim_anon` envelope | | 10,328 B with the 7,616 B proof (limit 132,096) |
+| `claim_anon` fee | | 0.0111 XLM charged |
+| `commit` | 23,060,145 instructions | 24,120,049 instructions, 0.0024 XLM |
+| `announce` (includes the tripwire commit) | 2,308,702 instructions | 2,645,168 instructions, 0.0018 XLM |
+| `deploy_exploit` | | 1,412,896 instructions, 0.0019 XLM |
+| Claimer Wasm upload, 49,633 B | | 0.0123 XLM charged, 0 B written: the code was already on chain from an interrupted run |
+| Deploy claimer | | 0.0266 XLM |
+| Proving | about 0.1 s for `bb prove` on an Apple M1 | 4.1 s from reading events to a locally verified proof, including `cargo run`, nargo and bb |
 
-Verification dominates. The earlier standalone prototype measured 105.2M instructions for verify plus one token transfer, so the exploit run, health checks, freeze and payout add about 7M. Every deploy, upload and claim in the script is simulated first and its cost logged and stored in `proofs/zk.json` (`costs`). The testnet rent spike is over: the 3.9 XLM upload compares with about 3,171 XLM for an 8.5 KB upload on 2026-12-22.
+Verification dominates. The earlier standalone prototype measured 105.2M instructions for verify plus one token transfer, so the exploit run, health checks, freeze and payout add about 7M. Every deploy, upload and claim in the script is simulated first and its cost logged and stored in `proofs/zk.json` (`costs`). The testnet rent spike is over: the first upload of the earlier 47,880 B claimer cost 3.88 XLM, against about 3,171 XLM for an 8.5 KB upload on 2026-12-22.
 
 ## Toolchain
 
@@ -209,6 +214,20 @@ bun run zk:claim claim <recipient>           # proves and simulates; add --send 
 ```
 
 **Why outside `contracts/`.** `scripts/src/release.ts` packs every tracked file under `contracts/` into the SEP-58 source archive. The claimer is its own Cargo workspace under `zk/` with its own lockfile, and `contracts/` is unchanged: same Wasm hashes and 49 passing tests.
+
+## Security review
+
+An internal review on 2026-12-28 tried to prove each candidate issue with a failing test before reporting it. It is not a third-party audit.
+
+| ID | Severity | Finding | Fix |
+|---|---|---|---|
+| F1 | High | The verification key was a constructor argument, so the claimer's Wasm hash did not pin the circuit. Reproduced: the same Wasm deployed with the key of a circuit that proves nothing (`zk/forged_claim`) paid a forged claim with no note. A hunter who used such an instance would lose the bounty, and the tripwire would then treat that claimer as first committer. | The key is compiled in from `fixtures/vk`; the constructor takes only the tripwire. Tests `a_proof_of_another_circuit_is_refused`, `the_key_cannot_be_chosen_at_deploy` |
+| F2 | Medium | A root expired a day after its own commit, not after the announcement. Reproduced: a commit 20 hours before the announcement could not claim 5 hours after it (302). `announce` also succeeded with no live root. | `announce` keeps the newest root before its ledger alive as long as the announcement, or refuses with 313 before revealing the hash. Three regression tests |
+| L1 to L6, I1 to I4 | Low, Info | Listed under [Limitations](#limitations) | Documented |
+
+Checked and found sound: proof length, public-input count and canonical encodings are enforced by the verifier; addresses and Wasm hashes are compared as exact bytes on chain, so there is no field aliasing; a nullifier hash is fixed per note; only the claimer can authorize `commit` and `claim_to` as itself; the exploit cannot re-enter; a spent nullifier entry can be restored after archival but never re-created.
+
+The review also hardened the tooling: `zk:claim` refuses to run without the ZK keys and proofs paths (it would otherwise fall back to the main fleet's files), and script transactions now bid a configurable inclusion fee and re-simulate once when a load-balanced RPC returns a stale simulation.
 
 ## Limitations
 
