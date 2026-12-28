@@ -95,6 +95,29 @@ export async function submit(
   op: xdr.Operation,
   label: string,
 ): Promise<{ proof: TxProof; returnValue?: xdr.ScVal }> {
+  try {
+    return await submitOnce(source, op, label);
+  } catch (err) {
+    // A load-balanced RPC can simulate on a node one ledger behind, under-sizing the
+    // footprint; the failed tx changed no state, so re-simulate once a ledger later.
+    if (!(err instanceof ResourceLimitError)) throw err;
+    console.log(`  ${label}: ${err.hash} hit a resource limit from a stale simulation, retrying`);
+    await Bun.sleep(6_000);
+    return submitOnce(source, op, label);
+  }
+}
+
+class ResourceLimitError extends Error {
+  constructor(readonly hash: string, message: string) {
+    super(message);
+  }
+}
+
+async function submitOnce(
+  source: Keypair,
+  op: xdr.Operation,
+  label: string,
+): Promise<{ proof: TxProof; returnValue?: xdr.ScVal }> {
   const account = await retry(() => server.getAccount(source.publicKey()));
   const raw = new TransactionBuilder(account, { fee: INCLUSION_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(op)
@@ -129,7 +152,10 @@ export async function submit(
   };
   if (proof.status !== "SUCCESS") {
     const diag = rpc.inspectDiagnosticEvents(res);
-    throw new Error(`${label}: ${sent.hash} failed: ${JSON.stringify(diag.slice(-3))}`);
+    if (proof.status === "FAILED" && JSON.stringify(res.resultXdr).includes("resource_limit_exceeded")) {
+      throw new ResourceLimitError(sent.hash, `${label}: ${sent.hash} failed: resource_limit_exceeded`);
+    }
+    throw new Error(`${label}: ${sent.hash} failed: ${JSON.stringify(diag.slice(-3), (_k, v) => (typeof v === "bigint" ? v.toString() : v))}`);
   }
   console.log(`  ${label}: ${sent.hash}`);
   return {
