@@ -11,5 +11,6 @@ export const config = {
     { to: '/timeline', label: 'Timeline' },
     { to: '/lp', label: 'LPs' },
     { to: '/proofs', label: 'Proofs' },
+    { to: '/zk', label: 'ZK' },
   ],
 } as const

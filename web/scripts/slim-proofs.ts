@@ -1,21 +1,41 @@
-// Copies ../proofs/testnet.json into src/data without XDR so the bundle stays small.
+// Copies ../proofs/*.json into src/data without XDR so the bundle stays small.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const src = resolve(import.meta.dir, '../../proofs/testnet.json')
-const out = resolve(import.meta.dir, '../src/data/proofs.slim.json')
+const proofsDir = resolve(import.meta.dir, '../../proofs')
+const dataDir = resolve(import.meta.dir, '../src/data')
 
-if (!existsSync(src)) {
-  if (existsSync(out)) process.exit(0)
-  throw new Error(`missing ${src}`)
-}
-
-const proofs = JSON.parse(readFileSync(src, 'utf8')) as {
-  transactions: Record<string, unknown>[]
-}
-for (const tx of proofs.transactions) {
+type Tx = Record<string, unknown>
+const stripXdr = (tx: Tx) => {
   delete tx.envelopeXdr
   delete tx.resultXdr
   delete tx.resultMetaXdr
 }
-writeFileSync(out, JSON.stringify(proofs, null, 1) + '\n')
+
+function slim(name: string, outName: string, edit: (proofs: Record<string, unknown>) => void) {
+  const src = resolve(proofsDir, `${name}.json`)
+  const out = resolve(dataDir, `${outName}.slim.json`)
+  if (!existsSync(src)) {
+    if (existsSync(out)) return
+    throw new Error(`missing ${src}`)
+  }
+  const proofs = JSON.parse(readFileSync(src, 'utf8')) as Record<
+    string,
+    unknown
+  >
+  edit(proofs)
+  writeFileSync(out, JSON.stringify(proofs, null, 1) + '\n')
+}
+
+slim('testnet', 'proofs', (p) => {
+  for (const tx of p.transactions as Array<Tx>) stripXdr(tx)
+})
+
+// Keeps only what the /zk page renders: no XDR, no deployer, hunter or relayer accounts.
+slim('zk', 'zk', (p) => {
+  for (const tx of p.transactions as Array<Tx>) stripXdr(tx)
+  for (const run of p.hunterRuns as Array<{ claimTx: Tx }>)
+    stripXdr(run.claimTx)
+  delete p.accounts
+  delete p.rpcUrl
+})

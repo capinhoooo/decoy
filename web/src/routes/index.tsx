@@ -10,6 +10,7 @@ import {
   useSafeguards,
 } from '@/components/cards/home'
 import ProofStrip from '@/components/home/ProofStrip'
+import HomeTeaser from '@/components/zk/HomeTeaser'
 import CtaSection from '@/components/home/CtaSection'
 import { useBackgroundScrub } from '@/components/home/useBackgroundScrub'
 
@@ -70,6 +71,7 @@ function HomePage() {
         <CardRow label="The safeguards" cards={safeguards} />
       </section>
 
+      <HomeTeaser />
       <ProofStrip />
       <CtaSection />
     </>

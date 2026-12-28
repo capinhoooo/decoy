@@ -15,6 +15,7 @@ import { Route as HuntRouteImport } from './routes/hunt'
 import { Route as LpRouteImport } from './routes/lp'
 import { Route as ProofsRouteImport } from './routes/proofs'
 import { Route as TimelineRouteImport } from './routes/timeline'
+import { Route as ZkRouteImport } from './routes/zk'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,6 +47,11 @@ const TimelineRoute = TimelineRouteImport.update({
   path: '/timeline',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ZkRoute = ZkRouteImport.update({
+  id: '/zk',
+  path: '/zk',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -54,6 +60,7 @@ export interface FileRoutesByFullPath {
   '/lp': typeof LpRoute
   '/proofs': typeof ProofsRoute
   '/timeline': typeof TimelineRoute
+  '/zk': typeof ZkRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -62,6 +69,7 @@ export interface FileRoutesByTo {
   '/lp': typeof LpRoute
   '/proofs': typeof ProofsRoute
   '/timeline': typeof TimelineRoute
+  '/zk': typeof ZkRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -71,13 +79,22 @@ export interface FileRoutesById {
   '/lp': typeof LpRoute
   '/proofs': typeof ProofsRoute
   '/timeline': typeof TimelineRoute
+  '/zk': typeof ZkRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/fleet' | '/hunt' | '/lp' | '/proofs' | '/timeline'
+  fullPaths: '/' | '/fleet' | '/hunt' | '/lp' | '/proofs' | '/timeline' | '/zk'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/fleet' | '/hunt' | '/lp' | '/proofs' | '/timeline'
-  id: '__root__' | '/' | '/fleet' | '/hunt' | '/lp' | '/proofs' | '/timeline'
+  to: '/' | '/fleet' | '/hunt' | '/lp' | '/proofs' | '/timeline' | '/zk'
+  id:
+    | '__root__'
+    | '/'
+    | '/fleet'
+    | '/hunt'
+    | '/lp'
+    | '/proofs'
+    | '/timeline'
+    | '/zk'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -87,6 +104,7 @@ export interface RootRouteChildren {
   LpRoute: typeof LpRoute
   ProofsRoute: typeof ProofsRoute
   TimelineRoute: typeof TimelineRoute
+  ZkRoute: typeof ZkRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -133,6 +151,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TimelineRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/zk': {
+      id: '/zk'
+      path: '/zk'
+      fullPath: '/zk'
+      preLoaderRoute: typeof ZkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -143,6 +168,7 @@ const rootRouteChildren: RootRouteChildren = {
   LpRoute: LpRoute,
   ProofsRoute: ProofsRoute,
   TimelineRoute: TimelineRoute,
+  ZkRoute: ZkRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

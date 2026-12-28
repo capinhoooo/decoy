@@ -21,6 +21,7 @@ import { Kv } from '@/components/ui/Code'
 import { cnm } from '@/utils/style'
 import { useProofs } from '@/hooks/queries'
 import LiveVerify from '@/components/proofs/LiveVerify'
+import ProofsBlock from '@/components/zk/ProofsBlock'
 
 export const Route = createFileRoute('/proofs')({
   head: () => ({ meta: [{ title: 'Proofs | Decoy' }] }),
@@ -196,6 +197,9 @@ function ProofsPage() {
 
       <SectionTitle>Verify it yourself</SectionTitle>
       <LiveVerify />
+
+      <SectionTitle>Anonymous claims (ZK fleet)</SectionTitle>
+      <ProofsBlock />
 
       <SectionTitle>Every transaction</SectionTitle>
       <div className={tableShell}>

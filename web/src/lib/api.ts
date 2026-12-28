@@ -10,9 +10,11 @@ import type {
   StatusView,
   VerifyView,
 } from '@/lib/types'
+import type { ZkData } from '@/lib/zk'
 import { localErrorMap } from '@/lib/errors'
 import { env } from '@/env'
 import { staticProofs } from '@/lib/proofs'
+import { parseNullifierResponse, recordedNullifier, selectZk } from '@/lib/zk'
 
 const TIMEOUT_MS = 9_000
 
@@ -162,4 +164,37 @@ export async function fetchVerify(): Promise<VerifyView | null> {
       return null
     }
   }
+}
+
+/** Never throws: any failure, HTTP or network, serves the bundled recorded run. */
+export async function fetchZk(): Promise<ZkData> {
+  try {
+    return selectZk({ ok: true, json: await get<unknown>('/v1/zk') })
+  } catch {
+    return selectZk({ ok: false, reason: 'offline' })
+  }
+}
+
+export interface NullifierAnswer {
+  spent: boolean
+  source: 'live' | 'recorded'
+}
+
+/** `hash` must already be validated lowercase hex; it is encoded again for the path. */
+export async function fetchNullifier(hash: string): Promise<NullifierAnswer> {
+  try {
+    const json = await get<unknown>(
+      `/v1/zk/nullifier/${encodeURIComponent(hash)}`,
+    )
+    const answer = parseNullifierResponse(json, hash)
+    if (answer) return { spent: answer.spent, source: 'live' }
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 400)
+      throw new Error('The API rejected that hash as malformed.')
+  }
+  // Only hashes in the bundled runs can be answered offline; anything else stays unknown.
+  if (recordedNullifier(hash)) return { spent: true, source: 'recorded' }
+  throw new Error(
+    'Could not reach the API, so this hash cannot be checked right now.',
+  )
 }
