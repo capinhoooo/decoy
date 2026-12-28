@@ -104,3 +104,13 @@ describe('Workers log redaction', () => {
     expect(out.secret).toBe('[redacted]');
   });
 });
+
+describe('rate-limit key', () => {
+  test('a request whose ip is gone gets a key instead of a 500', async () => {
+    const { rateLimitKey } = await import('../src/app.ts');
+    expect(rateLimitKey({ ip: '203.0.113.7' })).toBe('203.0.113.7');
+    expect(rateLimitKey({ ip: 'FE80::1' })).toBe('fe80::1');
+    expect(rateLimitKey({ ip: undefined, socket: { remoteAddress: '198.51.100.2' } })).toBe('198.51.100.2');
+    expect(rateLimitKey({ ip: undefined, socket: {} })).toBe('unknown');
+  });
+});

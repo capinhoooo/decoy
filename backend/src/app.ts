@@ -61,6 +61,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(rateLimit, {
     max: deps.config.rateLimitMax,
     timeWindow: '1 minute',
+    keyGenerator: rateLimitKey,
   });
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
@@ -120,4 +121,12 @@ export function buildRuntimeApp(rt: {
     deployments: rt.deployments,
     zk: rt.zk,
   });
+}
+
+/**
+ * Under Bun, request.ip is undefined once the client has hung up, and the plugin's default
+ * key generator then throws (ip.toLowerCase) and the request fails with a 500.
+ */
+export function rateLimitKey(request: { ip?: string; socket?: { remoteAddress?: string } }): string {
+  return (request.ip || request.socket?.remoteAddress || 'unknown').toLowerCase();
 }
