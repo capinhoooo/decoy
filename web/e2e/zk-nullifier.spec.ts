@@ -1,7 +1,6 @@
-import { webRun } from '../src/data/zk-web.slim.json'
 import { getApi, zkSchema } from './api'
 import { apiResponse, expect, hydrated, test, visit } from './fixtures'
-import { recordedZk } from './recorded'
+import { recordedWebRun, recordedZk } from './recorded'
 import type { Page } from '@playwright/test'
 
 const NULLIFIER_API = /\/v1\/zk\/nullifier\//
@@ -35,7 +34,7 @@ test('@zk the nullifier of a claim is Spent', async ({ page }) => {
     await expect(section.getByText('From recorded proof')).toHaveCount(0)
   } else {
     // A freshly armed live fleet has no claim yet: the browser claim on an earlier claimer stays spent.
-    await check(section, webRun.nullifierHash)
+    await check(section, recordedWebRun.nullifierHash)
     await expect(section.getByText('From recorded proof')).toBeVisible()
   }
   await expect(section.getByText('Spent', { exact: true })).toBeVisible()

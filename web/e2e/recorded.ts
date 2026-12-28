@@ -30,6 +30,18 @@ export const recordedZk = zkFile.parse(
   ),
 )
 
+/** The anonymous claim made from the browser, as recorded in proofs/zk-web.json. */
+export const recordedWebRun = z
+  .object({ webRun: z.object({ nullifierHash: hex64, claimTx: hex64 }) })
+  .parse(
+    JSON.parse(
+      readFileSync(
+        fileURLToPath(new URL('../../proofs/zk-web.json', import.meta.url)),
+        'utf8',
+      ),
+    ),
+  ).webRun
+
 /** The test counts the root README states in "Claims and how to check them", row 5. */
 export const readmeTestCounts = (() => {
   const readme = readFileSync(
