@@ -99,16 +99,31 @@ export async function submit(
   label: string,
   authGuard?: AuthGuard,
 ): Promise<{ proof: TxProof; returnValue?: xdr.ScVal }> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await submitRetryingDrops(source, op, label, authGuard);
+    } catch (err) {
+      // A load-balanced RPC can simulate on a node behind the ledger that applies the tx;
+      // the failed tx changed no state, so re-simulate a ledger later (up to 3 attempts).
+      if (err instanceof ResourceLimitError && attempt < 3) {
+        console.log(`  ${label}: ${err.hash} failed on a stale simulation, retrying`);
+        await Bun.sleep(6_000);
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
+async function submitRetryingDrops(
+  source: Keypair,
+  op: xdr.Operation,
+  label: string,
+  authGuard?: AuthGuard,
+): Promise<{ proof: TxProof; returnValue?: xdr.ScVal }> {
   try {
     return await submitOnce(source, op, label, authGuard);
   } catch (err) {
-    // A load-balanced RPC can simulate on a node one ledger behind, under-sizing the
-    // footprint; the failed tx changed no state, so re-simulate once a ledger later.
-    if (err instanceof ResourceLimitError) {
-      console.log(`  ${label}: ${err.hash} hit a resource limit from a stale simulation, retrying`);
-      await Bun.sleep(6_000);
-      return submitOnce(source, op, label, authGuard);
-    }
     // A tx dropped from the queue past its time bound can never land, so sending again is safe.
     if (err instanceof DroppedError) {
       console.log(`  ${label}: ${err.hash} was dropped and has expired, sending again`);
@@ -116,6 +131,11 @@ export async function submit(
     }
     throw err;
   }
+}
+
+/** Both failures mean the simulation saw older state than the ledger that applied the tx. */
+export function isStaleSimulation(result: string, diagnostics: string): boolean {
+  return result.includes("resource_limit_exceeded") || diagnostics.includes("outside of the footprint");
 }
 
 class ResourceLimitError extends Error {
@@ -176,8 +196,9 @@ async function submitOnce(
   };
   if (proof.status !== "SUCCESS") {
     const diag = rpc.inspectDiagnosticEvents(res);
-    if (proof.status === "FAILED" && JSON.stringify(res.resultXdr).includes("resource_limit_exceeded")) {
-      throw new ResourceLimitError(sent.hash, `${label}: ${sent.hash} failed: resource_limit_exceeded`);
+    const diagText = JSON.stringify(diag, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+    if (proof.status === "FAILED" && isStaleSimulation(JSON.stringify(res.resultXdr), diagText)) {
+      throw new ResourceLimitError(sent.hash, `${label}: ${sent.hash} failed on a stale simulation`);
     }
     throw new Error(`${label}: ${sent.hash} failed: ${JSON.stringify(diag.slice(-3), (_k, v) => (typeof v === "bigint" ? v.toString() : v))}`);
   }
