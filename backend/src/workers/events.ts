@@ -76,6 +76,9 @@ interface EventsDeps {
 export function createEventsIndexer({ deployments, soroban, store, sink, log, now = Date.now }: EventsDeps) {
   let fleet: { tripwire: string; ids: string[]; at: number } | null = null;
   const backfilled = new Set<string>();
+  // Members named by membership events stay in the filters after rotate_decoy drops them
+  // from fleet(); otherwise their old fleet_deployed makes every run rewind to the same ledger.
+  const pastMembers = new Map<string, Set<string>>();
 
   /** Events indexed before alerting existed (or before a crash) get their alerts once. */
   const backfill = async (tripwire: string) => {
@@ -106,7 +109,8 @@ export function createEventsIndexer({ deployments, soroban, store, sink, log, no
   const contractIds = async (tripwireId: string) => {
     if (!fleet || fleet.tripwire !== tripwireId || Date.now() - fleet.at > FLEET_TTL_MS) {
       const pools = await new Tripwire(soroban, tripwireId).fleet();
-      fleet = { tripwire: tripwireId, ids: [tripwireId, ...pools], at: Date.now() };
+      const past = [...(pastMembers.get(tripwireId) ?? [])].filter((p) => !pools.includes(p));
+      fleet = { tripwire: tripwireId, ids: [tripwireId, ...pools, ...past], at: Date.now() };
     }
     return fleet.ids;
   };
@@ -156,6 +160,9 @@ export function createEventsIndexer({ deployments, soroban, store, sink, log, no
       const change = decoded.find((e) => addedMembers(e).some((a) => !ids.includes(a)));
       const alerts = alertsForEvents(decoded, now());
       if (change) {
+        const past = pastMembers.get(d.tripwireId) ?? new Set<string>();
+        for (const a of addedMembers(change)) past.add(a);
+        pastMembers.set(d.tripwireId, past);
         sink.deliver(await store.append(decoded, cursorId, cursorBefore(change.ledger), change.ledger - 1, alerts));
         fleet = null;
         log.info({ ledger: change.ledger, kind: change.kind }, 'events: fleet changed, rescanning with new filters');

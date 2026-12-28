@@ -181,6 +181,26 @@ describe('events indexer', () => {
     expect(store.cursors.get(`events:${TRIPWIRE}`)!.ledger).toBe(chain.latest);
   });
 
+  test('a member later rotated out of the fleet does not make the indexer rewind forever', async () => {
+    const chain = new FakeChain();
+    const store = new FakeStore();
+    const deployedEv = live.events[0]!;
+    const pools = SPEC.parseEvent(
+      deployedEv.topic.map((t) => xdr.ScVal.fromXDR(t, 'base64')),
+      xdr.ScVal.fromXDR(deployedEv.value, 'base64'),
+    )!.data.pools as string[];
+    // rotate_decoy replaced the original decoy, so today's fleet() no longer lists it.
+    chain.fleet = [contractId(77), ...pools.slice(1)];
+    const run = createEventsIndexer({ deployments: deployed(), soroban: chain.soroban, store, sink: quietSink(), log: silent });
+    for (let tick = 0; tick < 3; tick++) {
+      chain.pages = [{ events: live.events.slice(0, 3), cursor: cursorAt(chain.latest) }];
+      await run();
+    }
+    expect(store.cursors.get(`events:${TRIPWIRE}`)!.ledger).toBe(chain.latest);
+    const ids = (chain.requests.at(-1)!.filters as { contractIds: string[] }[]).flatMap((f) => f.contractIds);
+    expect(ids).toContain(pools[0]!);
+  });
+
   test('a redeploy switches cursor and start ledger to the new tripwire', async () => {
     const chain = new FakeChain();
     const store = new FakeStore();
