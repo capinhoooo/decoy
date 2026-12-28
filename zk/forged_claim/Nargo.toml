@@ -1,0 +1,7 @@
+[package]
+name = "forged_claim"
+type = "bin"
+authors = ["decoy"]
+compiler_version = ">=1.0.0"
+
+[dependencies]

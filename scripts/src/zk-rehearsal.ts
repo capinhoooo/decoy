@@ -36,7 +36,6 @@ import {
 } from "./lib/chain";
 import {
   CLAIMER_WASM,
-  VK_PATH,
   claimOp,
   envelopeSize,
   feeCharged,
@@ -146,7 +145,7 @@ for (const [i, pool] of fleet.entries()) {
   keep(await submit(admin!, invoke(tripwire, "poke", [sc.addr(pool)]), `poke ${i}`));
 }
 
-console.log("4. claimer: upload, then deploy with the circuit's vk and this tripwire");
+console.log("4. claimer: upload, then deploy for this tripwire (the circuit's vk is compiled in)");
 const claimerWasm = readFileSync(CLAIMER_WASM);
 const claimerHash = new Bun.CryptoHasher("sha256").update(claimerWasm).digest("hex");
 await measured(relayer!, Operation.uploadContractWasm({ wasm: claimerWasm }), "upload claimer wasm");
@@ -156,7 +155,7 @@ const cd = await measured(
     address: new Address(relayer!.publicKey()),
     wasmHash: Buffer.from(claimerHash, "hex"),
     salt: randomBytes(32),
-    constructorArgs: [xdr.ScVal.scvBytes(readFileSync(VK_PATH)), sc.addr(tripwire)],
+    constructorArgs: [sc.addr(tripwire)],
   }),
   "deploy claimer",
 );

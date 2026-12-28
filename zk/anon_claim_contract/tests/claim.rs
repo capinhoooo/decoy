@@ -40,7 +40,6 @@ const POOL_V1: &[u8] =
     include_bytes!("../../../contracts/target/wasm32v1-none/release/pool_v1.wasm");
 const POOL_FROZEN: &[u8] =
     include_bytes!("../../../contracts/target/wasm32v1-none/release/pool_frozen.wasm");
-const VK: &[u8] = include_bytes!("../fixtures/vk");
 const PROOF: &[u8] = include_bytes!("../fixtures/zk.proof");
 const NON_ZK_PROOF: &[u8] = include_bytes!("../fixtures/non_zk.proof");
 const PUBLIC_INPUTS: &[u8] = include_bytes!("../fixtures/public_inputs");
@@ -53,6 +52,8 @@ const DECOY_B: i128 = 2_000 * UNIT;
 const PROD_MULT: i128 = 10;
 const FLEET: u32 = 3;
 const COMMIT_LEDGER: u32 = 100;
+/// ROOT_TTL, the claimer's and the tripwire's COMMIT_TTL.
+const DAY: u32 = 17_280;
 
 // tripwire::TripError codes that surface through claim_anon.
 const NOT_ARMED: u32 = 1;
@@ -196,7 +197,7 @@ fn deploy_tripwire(env: &Env, id: &Address, live: &BytesN<32>, frozen: &BytesN<3
 
 /// A funded, seeded fleet of 3 on pool_v1 behind the tripwire at TRIPWIRE_ID, a claimer
 /// for `claimer_scope` (the tripwire, unless testing scope), the fixture's five notes
-/// committed at COMMIT_LEDGER, then the announcement.
+/// committed by COMMIT_LEDGER, then the announcement.
 fn setup_with(announce: Announce, other_scope: bool) -> Fx {
     let env = Env::default();
     env.ledger().set_min_persistent_entry_ttl(120_960);
@@ -234,11 +235,7 @@ fn setup_with(announce: Announce, other_scope: bool) -> Fx {
         tw.clone()
     };
     let claimer = contract_at(&env, CLAIMER_ID);
-    env.register_at(
-        &claimer,
-        claimer::WASM,
-        (Bytes::from_slice(&env, VK), scope),
-    );
+    env.register_at(&claimer, claimer::WASM, (scope,));
 
     let fx = Fx {
         proof: Bytes::from_slice(&env, PROOF),
@@ -262,10 +259,18 @@ fn setup_with(announce: Announce, other_scope: bool) -> Fx {
         fx.twc().poke(p);
     }
 
-    fx.set_ledger(COMMIT_LEDGER);
-    for l in leaves(&fx.env) {
-        fx.cc().commit(&l);
+    // SameLedger: the first leaves land a ledger early, so the announcement has an older
+    // root to keep, while the fixture's root is recorded in the announcement ledger.
+    let ls = leaves(&fx.env);
+    let (older, last) = ls.split_at(ls.len() - 1);
+    if matches!(announce, Announce::SameLedger) {
+        fx.set_ledger(COMMIT_LEDGER - 1);
     }
+    for l in older {
+        fx.cc().commit(l);
+    }
+    fx.set_ledger(COMMIT_LEDGER);
+    fx.cc().commit(&last[0]);
     match announce {
         Announce::NextLedger => {
             fx.set_ledger(COMMIT_LEDGER + 1);
@@ -573,4 +578,76 @@ fn commit_refuses_non_canonical_leaves() {
         .cc()
         .try_commit(&BytesN::from_array(&fx.env, &[0xff; 32]));
     assert_eq!(r, Err(Ok(E::InvalidLeaf)));
+}
+
+#[test]
+fn a_proof_of_another_circuit_is_refused() {
+    // zk/forged_claim: anon_claim's public inputs with no statement, paying a thief.
+    // With a deploy-time key, a claimer of the same Wasm accepted it and paid the bounty.
+    let fx = ready();
+    let thief = thief(&fx.env);
+    let proof = Bytes::from_slice(&fx.env, include_bytes!("../fixtures/forged.proof"));
+    let pi = Bytes::from_slice(&fx.env, include_bytes!("../fixtures/forged_public_inputs"));
+    assert_eq!(
+        fx.claim(&proof, &pi, &thief, &fx.wasm()),
+        Err(E::ProofRejected as u32)
+    );
+    assert_eq!(fx.bal(&fx.bt, &thief), 0);
+}
+
+#[test]
+fn the_key_cannot_be_chosen_at_deploy() {
+    let env = Env::default();
+    let forged = Bytes::from_slice(&env, include_bytes!("../fixtures/forged.vk"));
+    let id = contract_at(&env, [0xc2; 32]);
+    let deploy = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        env.register_at(&id, claimer::WASM, (forged, tripwire(&env)));
+    }));
+    assert!(deploy.is_err(), "the constructor takes only the tripwire");
+}
+
+#[test]
+fn a_late_announcement_keeps_its_root_alive() {
+    // The last commit is 20 hours old at the announcement; its root used to expire
+    // before the claim while the announcement and tripwire commit lived on (302).
+    let fx = setup_with(Announce::Never, false);
+    fx.set_ledger(COMMIT_LEDGER + 17_000);
+    fx.cc().announce(&fx.wasm());
+    fx.deploy_and_fund_exploit();
+    fx.set_ledger(COMMIT_LEDGER + DAY + 20);
+    assert_eq!(fx.claim_fixture(), Ok(()));
+}
+
+#[test]
+fn a_commit_in_the_announcement_ledger_keeps_the_older_root_usable() {
+    let fx = setup_with(Announce::Never, false);
+    fx.set_ledger(COMMIT_LEDGER + 17_000);
+    fx.cc().commit(&field(&fx.env, 0x5a11));
+    fx.cc().announce(&fx.wasm());
+    fx.deploy_and_fund_exploit();
+    fx.set_ledger(COMMIT_LEDGER + DAY + 20);
+    assert_eq!(fx.claim_fixture(), Ok(()));
+}
+
+#[test]
+fn announce_is_refused_when_no_usable_root_is_alive() {
+    let fx = setup_with(Announce::Never, false);
+    fx.set_ledger(COMMIT_LEDGER + DAY + 1);
+    assert_eq!(fx.cc().try_announce(&fx.wasm()), Err(Ok(E::NoUsableRoot)));
+    let ex = fx.cc().exploit_of(&fx.wasm());
+    let c = fx.twc().commitment_of(&fx.claimer, &ex, &fx.wasm());
+    assert_eq!(
+        fx.twc().committed_at(&c),
+        None,
+        "nothing reaches the tripwire"
+    );
+    assert_eq!(fx.cc().announced_at(&fx.wasm()), None);
+
+    // An empty tree has nothing to prove against either.
+    let empty = contract_at(&fx.env, [0xc3; 32]);
+    fx.env.register_at(&empty, claimer::WASM, (fx.tw.clone(),));
+    assert_eq!(
+        claimer::Client::new(&fx.env, &empty).try_announce(&fx.wasm()),
+        Err(Ok(E::NoUsableRoot))
+    );
 }

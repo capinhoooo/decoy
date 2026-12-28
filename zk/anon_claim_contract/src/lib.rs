@@ -18,6 +18,8 @@ use ultrahonk_soroban_verifier::{Flavour, UltraHonkVerifier};
 pub const DEPTH: u32 = 20;
 /// root, nullifier_hash, recipient, tripwire, wasm_hi, wasm_lo.
 pub const PUBLIC_INPUTS: u32 = 6;
+/// `bb write_vk -t evm` key of zk/anon_claim. Compiled in, so the Wasm hash pins the circuit.
+pub const VK: &[u8] = include_bytes!("../fixtures/vk");
 
 const DAY_LEDGERS: u32 = 17_280;
 // Matches the tripwire's COMMIT_TTL: its commit, our root records and the
@@ -44,16 +46,19 @@ pub enum AnonError {
     TreeFull = 310,
     InvalidLeaf = 311,
     InvalidVk = 312,
+    NoUsableRoot = 313,
 }
 
 #[contracttype]
 enum Key {
-    Vk,
     Tripwire,
     Zeros,
     Frontier,
     Next,
     Latest,
+    LatestAt,
+    // Newest root recorded before LatestAt: the one an announcement in LatestAt can use.
+    Prev,
     Root(BytesN<32>),
     Seen(BytesN<32>),
     Spent(BytesN<32>),
@@ -172,12 +177,10 @@ pub struct AnonClaim;
 
 #[contractimpl]
 impl AnonClaim {
-    /// `vk` is the `bb write_vk -t evm` key of zk/anon_claim. Both are fixed for life.
-    pub fn __constructor(env: Env, vk: Bytes, tripwire: Address) -> Result<(), AnonError> {
-        UltraHonkVerifier::new(&env, Flavour::Zk, &vk).map_err(|_| AnonError::InvalidVk)?;
-        let p = env.storage().persistent();
-        p.set(&Key::Vk, &vk);
-        p.extend_ttl(&Key::Vk, PERSIST_TTL, PERSIST_TTL);
+    /// `tripwire` is fixed for life; the key is `VK`, never a deploy argument.
+    pub fn __constructor(env: Env, tripwire: Address) -> Result<(), AnonError> {
+        UltraHonkVerifier::new(&env, Flavour::Zk, &Bytes::from_slice(&env, VK))
+            .map_err(|_| AnonError::InvalidVk)?;
         let i = env.storage().instance();
         let z = zeros(&env);
         i.set(&Key::Tripwire, &tripwire);
@@ -200,6 +203,11 @@ impl AnonClaim {
         if index >= 1 << DEPTH {
             return Err(AnonError::TreeFull);
         }
+        let now = env.ledger().sequence();
+        if i.get::<_, u32>(&Key::LatestAt).is_some_and(|at| at < now) {
+            let latest: BytesN<32> = i.get(&Key::Latest).expect("set with LatestAt");
+            i.set(&Key::Prev, &latest);
+        }
         let zeros: Vec<BytesN<32>> = i.get(&Key::Zeros).expect("set in constructor");
         let mut frontier: Vec<BytesN<32>> = i.get(&Key::Frontier).expect("set in constructor");
         let mut sponge = Poseidon2Sponge::<4, Bn254Fr>::new(&env);
@@ -217,10 +225,11 @@ impl AnonClaim {
         i.set(&Key::Frontier, &frontier);
         i.set(&Key::Next, &(index + 1));
         i.set(&Key::Latest, &cur);
+        i.set(&Key::LatestAt, &now);
         let t = env.storage().temporary();
         let rk = Key::Root(cur.clone());
         if !t.has(&rk) {
-            t.set(&rk, &env.ledger().sequence());
+            t.set(&rk, &now);
             t.extend_ttl(&rk, ROOT_TTL, ROOT_TTL);
         }
         extend_instance(&env);
@@ -236,15 +245,27 @@ impl AnonClaim {
     /// Records the first ledger `wasm_hash` became public here and commits to the
     /// tripwire as the hunter, which makes this contract `FirstFor(wasm_hash)`. Anyone
     /// may call it, ideally a relayer, after the note's commit and before the Wasm is
-    /// uploaded. Only roots recorded strictly before this ledger can claim with it.
-    pub fn announce(env: Env, wasm_hash: BytesN<32>) -> Address {
+    /// uploaded. Only roots recorded strictly before this ledger can claim with it, so
+    /// the newest such root is kept alive as long as the announcement.
+    pub fn announce(env: Env, wasm_hash: BytesN<32>) -> Result<Address, AnonError> {
         let exploit = exploit_address(&env, &wasm_hash);
         let t = env.storage().temporary();
         let k = Key::Seen(wasm_hash.clone());
         if t.has(&k) {
-            return exploit;
+            return Ok(exploit);
         }
         let ledger = env.ledger().sequence();
+        let i = env.storage().instance();
+        let usable: Option<BytesN<32>> = match i.get::<_, u32>(&Key::LatestAt) {
+            Some(at) if at < ledger => i.get(&Key::Latest),
+            _ => i.get(&Key::Prev),
+        };
+        // Refuse rather than reveal the hash with nothing left to prove against.
+        let rk = Key::Root(usable.ok_or(AnonError::NoUsableRoot)?);
+        if !t.has(&rk) {
+            return Err(AnonError::NoUsableRoot);
+        }
+        t.extend_ttl(&rk, ROOT_TTL, ROOT_TTL);
         t.set(&k, &ledger);
         t.extend_ttl(&k, ROOT_TTL, ROOT_TTL);
 
@@ -280,7 +301,7 @@ impl AnonClaim {
             ledger,
         }
         .publish(&env);
-        exploit
+        Ok(exploit)
     }
 
     /// Deploys the exploit for an announced hash at its fixed address, once its Wasm is
@@ -344,16 +365,14 @@ impl AnonClaim {
         if p.has(&spent) {
             return Err(AnonError::NullifierUsed);
         }
-        let vk: Bytes = p.get(&Key::Vk).ok_or(AnonError::InvalidVk)?;
-        let verifier =
-            UltraHonkVerifier::new(&env, Flavour::Zk, &vk).map_err(|_| AnonError::InvalidVk)?;
+        let verifier = UltraHonkVerifier::new(&env, Flavour::Zk, &Bytes::from_slice(&env, VK))
+            .map_err(|_| AnonError::InvalidVk)?;
         verifier
             .verify(&proof, &public_inputs)
             .map_err(|_| AnonError::ProofRejected)?;
 
         p.set(&spent, &true);
         p.extend_ttl(&spent, PERSIST_TTL, PERSIST_TTL);
-        p.extend_ttl(&Key::Vk, PERSIST_TTL, PERSIST_TTL);
         extend_instance(&env);
 
         // Any tripwire refusal (#1 not armed, #14 too fresh, #18 not first, ...) reverts

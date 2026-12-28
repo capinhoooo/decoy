@@ -2,6 +2,8 @@
 
 Status: built, tested and run on testnet on branch `feature/zk-claims`, against a separate throwaway fleet. The main fleet, the rehearsal fleet and their proofs are untouched, and so is the tripwire code. The verifier's ZK path is unaudited beta code.
 
+**The testnet claimers run older code.** An internal review (branch `fix/zk-audit`) compiled the verification key into the claimer and made `announce` keep a usable root alive. The repo now builds claimer Wasm `a9c53143…` (49,633 B), not the `456b35be…` that the testnet claimers below run. Those claimers take their key as a constructor argument, and `zk:rehearsal` passed the fixture key. A new ZK fleet is needed before the repo code and testnet match again.
+
 ## Contents
 
 - [The problem](#the-problem)
@@ -27,7 +29,7 @@ The tripwire cannot change in place: it has no self-upgrade, and `propose_patch`
 
 1. **Note.** Offline, the hunter draws two random field elements, `nullifier` and `secret`, and builds the exploit Wasm without uploading it (hash `h`). The leaf is `Poseidon2(nullifier, secret, h_hi, h_lo)`.
 2. **Commit.** The hunter calls `claimer.commit(leaf)` from any account. The claimer appends it to a depth-20 incremental Merkle tree (Poseidon2) and records the new root with the ledger. The leaf reveals nothing.
-3. **Announce.** At least one ledger later, a relayer calls `claimer.announce(h)`. The claimer records the ledger at which `h` became public here and calls `tripwire.commit(claimer, commitment_of(claimer, exploit, h), h)`. The exploit address is fixed in advance: the claimer will deploy it with salt `h`. The tripwire's `hunter.require_auth()` passes because the claimer is its direct caller, and `FirstFor(h)` becomes the claimer.
+3. **Announce.** At least one ledger later, a relayer calls `claimer.announce(h)`. The claimer takes the newest root recorded before this ledger and extends it to live as long as the announcement, or refuses with 313 if no such root is alive, before `h` is revealed. It records the ledger at which `h` became public here and calls `tripwire.commit(claimer, commitment_of(claimer, exploit, h), h)`. The exploit address is fixed in advance: the claimer will deploy it with salt `h`. The tripwire's `hunter.require_auth()` passes because the claimer is its direct caller, and `FirstFor(h)` becomes the claimer.
 4. **Upload and deploy.** The relayer uploads the Wasm and calls `claimer.deploy_exploit(h)`, so no hunter account appears as the deployer. The exploit is funded if it needs capital (the reference exploit deposits the decoy's reserves).
 5. **Prove.** The hunter rebuilds the tree from `committed` events, takes the newest root recorded before the announcement, and proves locally with nargo and bb.
 6. **Claim.** A relayer submits `claimer.claim_anon(proof, public_inputs, recipient, h)`. No signature from anyone is needed. After the checks below, the claimer calls `tripwire.claim_to(claimer, exploit, h, recipient)`. In the same transaction the tripwire runs the exploit, checks that the decoy fell and production did not, freezes the fleet as `Frozen(Claimed(claimer))` and pays the bounty to `recipient`.
@@ -56,7 +58,7 @@ Range checks keep every public input canonical. All hashes are Poseidon2 on BN25
 2. `root` was recorded (302); `h` was announced (303); the root was recorded strictly before the announcement (304).
 3. `recipient`, `tripwire` and the Wasm limbs equal values the claimer computes from the `recipient` argument, its stored tripwire and `h` (305, 306, 307).
 4. The nullifier hash is unspent (308).
-5. `UltraHonkVerifier::new(env, Flavour::Zk, vk).verify(proof, public_inputs)` (309). The VK is set in the constructor and never taken from the caller.
+5. `UltraHonkVerifier::new(env, Flavour::Zk, VK).verify(proof, public_inputs)` (309). `VK` is `fixtures/vk` compiled into the Wasm, so the Wasm hash pins the circuit. It is never a deploy argument or taken from the caller. With a deploy-time key, a claimer of the right Wasm could carry the key of a circuit that proves nothing; the test `a_proof_of_another_circuit_is_refused` uses such a circuit (`zk/forged_claim`).
 6. Mark the nullifier spent, then call `tripwire.claim_to`. Any tripwire refusal reverts the whole call, nullifier included. The exploit cannot re-enter the claimer or the tripwire, because the host forbids re-entry.
 
 ### The three pitfalls
@@ -74,18 +76,18 @@ Range checks keep every public input canonical. All hashes are Poseidon2 on BN25
 - At announce time the claimer becomes `FirstFor(h)` on the tripwire. A copier who then commits `h` directly on the tripwire and claims gets the tripwire's #18.
 - If someone committed `h` directly on the tripwire **before** the announcement, the tripwire keeps them as `FirstFor`. `claim_anon` then reverts with #18 and the nullifier stays unspent, and that hunter can claim directly. This only happens if they knew `h` first, which means the hunter leaked it or the other hunter built the same Wasm. Both cases are tested.
 
-The hunter must announce before uploading. The announcement and the tripwire commit both expire after a day (`COMMIT_TTL`).
+The hunter must announce before uploading. The announcement, the root it keeps alive and the tripwire commit all expire a day after the announcement (`COMMIT_TTL`). A root used to expire a day after its own commit, so a hunter whose last commit was hours old at the announcement could be left with no provable root while the hash was already public.
 
 ### Payout address
 
-The bounty can go to a G address that has never transacted, as long as the bounty is native XLM. The XLM SAC creates the account when the amount is at least two base reserves (protocol 30 host, `stellar_asset_contract/balance.rs`). The testnet run did exactly that. A credit-asset bounty to a fresh G address fails with SAC error 13 (`TrustlineMissingError`); use a C or W smart account, or an exchange's M address, instead.
+The bounty can go to a G address that has never transacted, as long as the bounty is native XLM. The XLM SAC creates the account when the amount is at least two base reserves (protocol 30 host, `stellar_asset_contract/balance.rs`). The testnet run did exactly that. A credit-asset bounty to a fresh G address fails with SAC error 13 (`TrustlineMissingError`); use a C or W smart account instead. `claim_anon` takes an `Address`, so it cannot pay a muxed M address the way the tripwire's own `claim_to` can.
 
 ## Tests
 
 | Suite | Count | Command |
 |---|---|---|
 | Circuit | 12 passing | `nargo test` in `zk/anon_claim` |
-| Claimer with the real tripwire, pool_v1, pool_frozen and Registry fixture builds from `contracts/target` | 19 passing | `cargo test` in `zk/anon_claim_contract` |
+| Claimer with the real tripwire, pool_v1, pool_frozen and Registry fixture builds from `contracts/target` | 24 passing | `cargo test --locked` in `zk/anon_claim_contract` |
 | Existing contracts, unchanged | 49 passing | `cargo test --locked` in `contracts/` |
 | Keyless on-chain checks, including the ZK fleet | 102 passing | `bun run verify` |
 
@@ -102,9 +104,12 @@ The claimer tests cover:
   - no announcement (303)
   - a claim in the announcement ledger (#14)
   - malformed inputs (300, 301) and non-canonical leaves (311)
+  - a proof of another circuit with the same public inputs (309), and a deploy that tries to pass a key
+  - an announcement with no live root before it, including on an empty tree (313)
+- **Lifetimes:** an announcement 20 hours after the last commit can still claim a day later, also when someone commits in the announcement ledger.
 - **Copiers:** one who committed first directly on the tripwire wins (#18 for the claimer, nullifier not spent); one who commits after the announcement loses (#18 for the copier).
 
-Every claim in the tests runs with no auth mocked, so neither hunter nor relayer signs anything.
+Every claim in the tests runs with no auth mocked, so neither hunter nor relayer signs anything. `zk/forged_claim/prove.sh` rebuilds the forged-circuit fixtures.
 
 ## Testnet run
 
@@ -145,16 +150,18 @@ It is recorded under `hunterRuns` in `proofs/zk.json`, and `verify` checks it.
 
 ## Measured
 
+Local figures are for the current code; testnet figures are for the `456b35be…` claimer.
+
 | What | Local test Env (release Wasm, mainnet limits enforced) | Testnet |
 |---|---|---|
-| `claim_anon` CPU (verify, exploit run, freeze, payout) | 112,277,423 instructions | 117,972,828 instructions (simulation), 29.5 percent of the 400M limit |
-| `claim_anon` ledger entries | 31 read, 13 written | 17 read-only, 13 read-write footprint (limit 400) |
+| `claim_anon` CPU (verify, exploit run, freeze, payout) | 112,212,879 instructions | 117,972,828 instructions (simulation), 29.5 percent of the 400M limit |
+| `claim_anon` ledger entries | 30 read, 13 written | 17 read-only, 13 read-write footprint (limit 400) |
 | `claim_anon` write bytes | 2,904 B | 2,776 B (limit 132,096) |
 | `claim_anon` memory | 9.3 MB (limit 40 MiB) | |
 | `claim_anon` envelope | | 10,396 B with the 7,616 B proof (limit 132,096) |
 | `claim_anon` fee | | 0.0106 XLM charged |
-| `commit` | 22,972,642 instructions | 24,068,339 instructions, 0.0015 XLM |
-| `announce` (includes the tripwire commit) | 2,230,882 instructions | 2,523,879 instructions, 0.0015 XLM |
+| `commit` | 23,060,145 instructions | 24,068,339 instructions, 0.0015 XLM |
+| `announce` (includes the tripwire commit) | 2,308,702 instructions | 2,523,879 instructions, 0.0015 XLM |
 | `deploy_exploit` | | 1,407,083 instructions, 0.0016 XLM |
 | Claimer Wasm upload, 47,880 B | | 4.4593 XLM simulated, 3.8782 XLM charged (first upload, `882f125d…`) |
 | Deploy claimer | | 0.0423 XLM |
@@ -211,7 +218,14 @@ bun run zk:claim claim <recipient>           # proves and simulates; add --send 
 - **Small anonymity set and timing.** A claim follows an announcement, and the note precedes it.
 - **Exploits with constructor arguments are not supported.** `deploy_exploit` deploys with none.
 - **One claimer per tripwire, fixed at deploy.** A main-fleet claimer would be a new deployment pointing at that tripwire. It needs no tripwire change, but it does need the owner's decision.
-- **Lifetimes.** Roots, announcements and the tripwire commit expire after a day. Nullifiers live in persistent storage with a week of TTL, extended on use. An archived entry must be restored before it can be read, so expiry does not reopen a spent nullifier.
+- **Lifetimes.** Announcements, the root each one keeps alive and the tripwire commit expire a day after the announcement; other roots a day after their commit. Nullifiers live in persistent storage with a week of TTL, extended on use. An archived persistent entry can be restored but never re-created, so expiry does not reopen a spent nullifier.
+- **A lapsed announcement reopens the race.** If no claim lands within that day, anyone can announce `h` again, and every note committed before the new announcement can claim, including a copier's made after the upload. A lapsed direct commit on the tripwire behaves the same way. If a direct hunter committed `h` first and their `FirstFor` lapses before the claimer's commitment, the claimer stays refused with #18 until its own commitment lapses too.
+- **Leaves live only in events.** The contract keeps the frontier, not the leaves. Public RPC keeps about 7 days of events (120,960 ledgers), so for an older claimer `fetchLeaves` cannot rebuild the tree; the hunter needs a full-history source or their own record of every `committed` event.
+- **Filling the tree.** The tree holds 2^20 leaves and `commit` is permissionless. At the measured 0.0015 XLM per commit, 1,048,576 commits cost about 1,573 XLM, after which `commit` fails with 310 and anonymous claims need a new claimer. Direct claims on the tripwire are unaffected.
+- **The relayer signs what simulation asks for.** `submit` attaches the auth entries simulation records, and an entry for the source account needs no extra signature. `announce`, `deploy_exploit` and `claim_anon` need no auth, but the exploit's constructor or `run` can call `require_auth` on a hardcoded relayer address and get it, for example to move the relayer's tokens. Harmless while hunters relay their own exploit; a relayer for other people's exploits must refuse any simulation that returns auth entries.
+- **The exploit has no owner.** The claimer deploys it with no constructor arguments, so funds left in it after the claim, such as its capital or the drained decoy liquidity, can only leave to an address written into its Wasm, which links that address to the claim. The reference exploit's `run` takes no auth, so once deployed and funded anyone can fire it outside a claim; the decoy then sits below its checkpoint and `trip_breach` can freeze the fleet with no bounty. Require the tripwire's auth in `run`, or fund and claim in consecutive ledgers.
+- **Guessable Wasm.** A copier who can predict the exact Wasm bytes, such as the public `exploit_demo`, can commit a note for its hash before the announcement and race the claim.
+- **Local and network linkage.** `bun run zk:claim` keeps the hunter and relayer keys in one file, `.decoy-zk-keys.json`, which `zk:rehearsal` also uses and whose `hunter` and `relayer` accounts `proofs/zk.json` names. Run without the `package.json` variables, `bun src/zk-claim.ts` falls back to `.decoy-keys.json`, whose `hunter` is the main fleet's public demo hunter, and `--send` would append to `proofs/testnet.json`. Use fresh keys kept apart, and submit the hunter's commit and the relayer's calls from different networks or RPC providers: the RPC operator sees both, and a short gap between commit and announcement narrows the set. The note's nullifier and secret are passed to `zkwit` on the command line, visible to other local users in `ps`, and stay on disk in `zk/anon_claim/Claim.toml` and `target/claim.gz` after proving.
 - **No relayer service.** The relayer here is a script account.
 
 ## Not feasible: proving the exploit without revealing it
@@ -228,9 +242,11 @@ This hides who found the bug, not the bug. The exploit still runs in public, bec
 | `zk/anon_claim/src/main.nr` | Circuit and 12 tests |
 | `zk/anon_claim/prove.sh` | Pinned-toolchain check, fixture witness, `bb prove` and `bb verify`, a tampered-recipient rejection, a non-ZK proof |
 | `zk/anon_claim_contract/src/lib.rs` | The claimer: `commit`, `announce`, `deploy_exploit`, `claim_anon`, views |
-| `zk/anon_claim_contract/tests/claim.rs` | 19 end-to-end tests with the real Decoy builds |
+| `zk/anon_claim_contract/tests/claim.rs` | 24 end-to-end tests with the real Decoy builds |
 | `zk/anon_claim_contract/examples/zkwit.rs` | Leaf and `Prover.toml` from live state, with the contract's hashing |
-| `zk/anon_claim_contract/fixtures/` | `vk`, `zk.proof`, `non_zk.proof`, `public_inputs`, `exploit.wasm` |
+| `zk/anon_claim_contract/examples/forged_witness.rs` | `Prover.toml` for the forged-circuit fixture |
+| `zk/anon_claim_contract/fixtures/` | `vk` (compiled into the claimer), `zk.proof`, `non_zk.proof`, `public_inputs`, `exploit.wasm`, and the forged-circuit `forged.vk`, `forged.proof`, `forged_public_inputs` |
+| `zk/forged_claim/` | Test-only circuit with the same public inputs and no statement, and its `prove.sh` |
 | `scripts/src/zk-rehearsal.ts` | The testnet flow; writes `proofs/zk.json` |
 | `scripts/src/zk-claim.ts`, `scripts/src/lib/zk.ts` | Hunter tool and shared ZK helpers |
 | `scripts/src/verify.ts` | Keyless checks of `proofs/zk.json` |

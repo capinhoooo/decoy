@@ -29,6 +29,13 @@ pub fn recipient(env: &Env) -> Address {
     contract_at(env, [0xb0; 32])
 }
 
+/// Recipient of the forged proof in zk/forged_claim.
+pub fn thief(env: &Env) -> Address {
+    contract_at(env, [0xee; 32])
+}
+
+pub const FORGED_NULLIFIER_HASH: u64 = 0xf0_49ed;
+
 pub fn field(env: &Env, x: u64) -> BytesN<32> {
     let mut b = [0u8; 32];
     b[24..].copy_from_slice(&x.to_be_bytes());
