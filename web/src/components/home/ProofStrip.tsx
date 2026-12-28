@@ -55,7 +55,7 @@ export default function ProofStrip() {
         <Tile label="Fleet size">{fleetSize} pools</Tile>
         <Tile label="Tripwire">
           <AddressLink
-            value={proofs.contracts.tripwire}
+            value={data?.data.tripwire ?? proofs.contracts.tripwire}
             className="text-(--page-fg) decoration-(--page-fg)/40 hover:decoration-(--page-fg)"
           />
         </Tile>
