@@ -12,7 +12,7 @@ Decoy is an on-chain bug bounty that is also a circuit breaker. A fleet of pools
 ![protocol](https://img.shields.io/badge/protocol-30%20Bell-0B2A3D)
 ![CAP 85](https://img.shields.io/badge/CAP%2085-shared%20executables-1E7EA0)
 ![soroban sdk](https://img.shields.io/badge/soroban%20sdk-30.0.0-1E7EA0)
-![tests](https://img.shields.io/badge/tests-349%20passing-4DB6D6)
+![tests](https://img.shields.io/badge/tests-467%20passing-4DB6D6)
 ![license](https://img.shields.io/badge/license-Apache%202.0-4DB6D6)
 
 Run it: [one command](#run-locally) · Check it without us: [`bun run verify`](#b-no-backend-at-all) · [Proofs](proofs/testnet.json)
@@ -351,8 +351,8 @@ sequenceDiagram
 | Wasm hashes | `tripwire` `967c0114…dc59`, `pool_v1` `5d7e6e3c…f6e5`, `pool_v2` `c93d304b…5d80`, `pool_frozen` `e9645af7…d886` |
 | Web | [decoy-web.decoy-backend.workers.dev](https://decoy-web.decoy-backend.workers.dev) (Cloudflare Workers) |
 | API | [decoy-api.decoy-backend.workers.dev/v1/verify](https://decoy-api.decoy-backend.workers.dev/v1/verify) (Cloudflare Workers with Cron Triggers, Neon Postgres through Hyperdrive; `docker compose up` runs both locally too) |
-| ZK anonymous claim (separate throwaway fleet) | `claim_anon` [`b82d2e03…`](https://stellar.expert/explorer/testnet/tx/b82d2e036f9038fd78e5a97648654b293d6c57fd437d33144f2a4ea60746ea13): a Noir UltraHonk zero-knowledge proof verified on chain, then the unchanged tripwire ran the exploit, froze the fleet as `Frozen(Claimed(claimer))` and paid 100 XLM to a new account; a relayer paid the fee, 118M of 400M instructions. Claimer `CDBI25ITCQBIBEBZQ2BALAQTLJU5REWUST5EXKIDJYNDQQUCWDV4R6ZY`, tripwire `CAZ224YPQRHZD2E2JVNITEQEL7KBZBNIUX3N3NLQTDU36FSLPNCFQKTT`. Design, costs and limits: [docs/zk-anonymous-claims.md](docs/zk-anonymous-claims.md) |
-| `bun run zk:rehearsal`, `bun run zk:claim` | Deploy a separate ZK fleet and claim it anonymously; `bun run verify` checks [`proofs/zk.json`](proofs/zk.json). Circuit tests: `cd zk/anon_claim && nargo test`; claimer tests: `(cd contracts && stellar contract build)`, then `cd zk/anon_claim_contract && stellar contract build && cargo test` (pinned nargo 1.0.0 and bb 6.1.0, see the doc) |
+| ZK anonymous claim (separate throwaway fleet) | `claim_anon` [`e5dcae4a…`](https://stellar.expert/explorer/testnet/tx/e5dcae4a3542efd81cb72bd2a08df8701085a268a0703b5d4c241a8548229a78): a Noir UltraHonk zero-knowledge proof verified on chain, then the unchanged tripwire ran the exploit, froze the fleet as `Frozen(Claimed(claimer))` and paid 100 XLM to a new account; a relayer paid the fee, 117.8M of 400M instructions. Claimer `CDZOQRGYXV3SSWECB3R4CHZNEQQ6DAXFTM2Y2ZFLIR3WTG2W3LQ476ZF` (security-reviewed Wasm `a9c53143…`), tripwire `CDJAZSFATL3YGUR6U7ETOZGLLLHULL5MZ75U3MPEYRHVLAR5MDV33R66`. Design, review, costs and limits: [docs/zk-anonymous-claims.md](docs/zk-anonymous-claims.md) |
+| `bun run zk:rehearsal`, `bun run zk:claim`, `stellar decoy zk` | Deploy a separate ZK fleet, claim it anonymously, read its state; `bun run verify` checks [`proofs/zk.json`](proofs/zk.json). The backend serves it at `GET /v1/zk` and `GET /v1/zk/nullifier/<hash>`, and the website at `/zk`. Tests: `bun run test:zk` (needs nargo 1.0.0 for the circuit; see the doc) |
 | Rehearsal web and API | [decoy-rehearsal-web.decoy-backend.workers.dev](https://decoy-rehearsal-web.decoy-backend.workers.dev) and its API, pointed at a throwaway `bun run rehearsal` fleet so a live claim never touches the fleet in the proofs. Current fleet: tripwire `CBER2DBYLRTM4ZTT5IQGGRJYDKDQ4BHT6M64PWFHKQFAAWHVWVELQYRJ`, Armed on the vulnerable `pool_v1`, with a funded reference exploit `CAZYIWJFIN2STC6G5WJDXZSZDXUTXTOJORIZUUKYKKITOSH6P3R7L7TX`: commit and claim it from `/hunt` with any testnet wallet; the first successful claim pays 100 testnet XLM and freezes it. The previous fleet (`CAQMSWUTQQFMYFF4GVN3UNY3G2N67RQSLRAT5IVPT5W4RS5SG43VN665`) was frozen by the browser claim below |
 
 ## Live evidence
@@ -432,7 +432,8 @@ sequenceDiagram
 | [`backend/`](backend/README.md) | API, keeper, events indexer, keepalive, alerts. See [backend/README.md](backend/README.md) |
 | [`web/`](web/README.md) | TanStack Start app. See [web/README.md](web/README.md) |
 | [`scripts/`](scripts/README.md) | Deploy, demo, patch, verify, keeper and the `stellar decoy` plugin. See [scripts/README.md](scripts/README.md) |
-| [`proofs/testnet.json`](proofs/testnet.json) | Every testnet transaction with envelope, result and meta XDR |
+| [`zk/`](docs/zk-anonymous-claims.md) | Noir circuit for anonymous claims and the claimer contract that verifies it on chain. See [docs/zk-anonymous-claims.md](docs/zk-anonymous-claims.md) |
+| [`proofs/testnet.json`](proofs/testnet.json) | Every testnet transaction with envelope, result and meta XDR. [`proofs/zk.json`](proofs/zk.json) holds the ZK fleet's |
 | [`docs/screenshots/`](docs/screenshots) | README screenshots of the current build |
 | [`docker-compose.yml`](docker-compose.yml) | Postgres, API and web, one command |
 
@@ -462,12 +463,12 @@ cd web && cp .env.example .env && bun install && bun run dev
 ### Checks
 
 ```sh
-bun run test       # contracts (49), backend (343), web (18)
+bun run test       # contracts (49), ZK claimer (24) and circuit (12), backend (344), web (38)
 bun run verify     # every on-chain claim, public RPC only
 bun run reproduce  # SEP-58: rebuild in the pinned image, compare with the deployed hashes
 ```
 
-349 pass, 0 fail on 2026-12-28.
+467 pass, 0 fail on 2026-12-28.
 
 ### Redeploying (optional)
 
@@ -493,11 +494,12 @@ flowchart LR
     TAG ==> P1[Production pool 1]
     TAG ==> P2[Production pool 2]
     TW ==>|fetch_hash| REG[Stellar Registry]
+    ZKC[ZK claimer: UltraHonk verifier, Poseidon2 note tree] ==>|claim_to| ZTW[Tripwire of the ZK fleet]
   end
   subgraph BE[Backend: Bun, Fastify, Prisma]
     KEEP[Keeper: poke, trip_breach] ==> TW
     LIVE[Keepalive: bump] ==> TW
-    IDX[Events indexer] ==> DB[(Postgres)]
+    IDX[Events indexer, ZK claimer events] ==> DB[(Postgres)]
     ALERT[Alert rules] ==> DB
     API[REST /v1]
   end
@@ -506,6 +508,7 @@ flowchart LR
   WEB -.->|fallback reads| CHAIN
   WALLET[Wallet] ==>|signs| CHAIN
   CLI[stellar decoy plugin] ==> CHAIN
+  RELAY[Relayer: zk:claim] ==>|claim_anon with proof| ZKC
 ```
 
 The keeper checks every pool's value per share against its checkpoint every 5 minutes; a fall trips the breach before anything else, otherwise it pokes pools whose value rose. The events indexer runs every 10 seconds. Those are the Docker intervals; on Cloudflare Workers, Cron Triggers run the keeper every 15 minutes and the indexer every 5. Alerts are stored, logged and optionally sent to a webhook signed with HMAC-SHA256.
@@ -518,7 +521,7 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | 2 | All pools share one executable | `curl -s $API/v1/fleet \| jq -c '.pools[].executable.type'` | `"externalRef"` three times |
 | 3 | The fleet is armed and identical | `curl -s $API/v1/status \| jq -c '{state: .status.state, identical}'` | `{"state":"armed","identical":true}` |
 | 4 | The claim paid and froze in one transaction | open tx [`55f7013d…`](https://stellar.expert/explorer/testnet/tx/55f7013d14b39c36a618050e28e54618ddd7c9935027723a4a7925d846df961a) | one `invoke_host_function`, successful |
-| 5 | Tests pass | `bun run test` | 49 contract, 343 backend, 18 web |
+| 5 | Tests pass | `bun run test` | 49 contract, 36 ZK, 344 backend, 38 web |
 | 6 | The CLI plugin reads the fleet | `stellar decoy status` | `status "Armed"`, `fleet 3 pools on tag "decoy-pool"` |
 | 7 | The reference exploit builds | `stellar decoy scaffold my-exploit && cd my-exploit && stellar contract build` | 3,169 byte Wasm |
 | 8 | The live code is this repo's build and the Registry's latest | `curl -s $API/v1/verify \| jq .verified` | `true` |
@@ -551,7 +554,7 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | Owner | An OpenZeppelin smart account needing ML-DSA-65 plus 2 of 3 Ed25519. All four testnet keys are held by one person for the demo; production would give each to a different holder. The ML-DSA verifier is [Manatee Wallet's](https://github.com/lightsail-network/manatee-wallet/tree/main/contracts/mldsa-verifier) (MIT, unaudited, reviewed here: stateless, no admin, Wasm `041be009…`). |
 | Front-running | Copying a deployed exploit or its Wasm is refused. A copier who rewrites the Wasm bytes and wins the apply order inside one ledger can still race. |
 | Security review | An AI security review during the hackathon, not a third-party audit. |
-| ZK anonymous claims | Built and claimed on a separate testnet fleet, not on the main fleet. The Noir verifier's ZK mode is beta (its audit covers version 0.1), the circuit and claimer are unaudited, and the testnet run shows the mechanics, not real unlinkability: one operator played every role and the anonymity set was three leaves. Browser proving and a relayer service are not built. |
+| ZK anonymous claims | Built and claimed on a separate testnet fleet, not on the main fleet. The Noir verifier's ZK mode is beta (its audit covers version 0.1), the circuit and claimer had an internal review but no third-party audit, and the testnet run shows the mechanics, not real unlinkability: one operator played every role and the anonymity set was three leaves. Browser proving and a relayer service are not built. The production API and site serve the ZK page only after they are redeployed with this code. |
 | Web and API | Hosted on Cloudflare Workers' free plan, against this testnet deployment; also run locally with `docker compose up`. |
 | Demo video | [youtu.be/2Hk14K-SV_w](https://youtu.be/2Hk14K-SV_w) (3:00), recorded 2026-12-27 on the deployed sites, with the Albedo signatures and each transaction shown in Stellar Lab. |
 
@@ -586,10 +589,14 @@ The threat model follows the SDF STRIDE template. Highlights:
 | Archived state bricks the fleet | Permissionless `bump`, keepalive worker, TTL monitors |
 | XSS and framing in the web app | CSP with script sources limited to the site, HSTS, `X-Frame-Options: DENY`, `nosniff` ([vite.config.ts](web/vite.config.ts)) |
 | API abuse | Helmet, CORS allowlist, per-IP rate limit, no stack traces to clients |
+| Hunter identity linked to the bounty | Optional ZK claim: the proof shows membership in the note tree without saying which note, a relayer pays the fee, and the payout goes to a fresh address bound in the proof ([limits](docs/zk-anonymous-claims.md#limitations)) |
+| Relayer or copier redirects an anonymous payout | The recipient is a public input of the proof; a different argument fails with 305, rewritten inputs with 309 |
+| Anonymous claim replayed | Nullifier set: a second claim with the same note fails with 308 |
+| Claimer deployed with a verification key that accepts anything | The key is compiled into the claimer, so its Wasm hash pins the circuit; `bun run verify` checks the hash |
 
 ### Reviews
 
-An AI security review found 2 High, 2 Medium, 1 Low and several informational findings; the Highs and the Low are fixed and the Mediums fixed or mitigated, each with a regression test. `bun audit --prod` in `web/` reports no critical advisories in shipped dependencies as of 2026-12-24. There is no third-party audit.
+An AI security review found 2 High, 2 Medium, 1 Low and several informational findings; the Highs and the Low are fixed and the Mediums fixed or mitigated, each with a regression test. `bun audit --prod` in `web/` reports no critical advisories in shipped dependencies as of 2026-12-24. A second review covered the ZK claimer and circuit: 1 High and 1 Medium fixed with regression tests, the rest documented ([details](docs/zk-anonymous-claims.md#security-review)). There is no third-party audit.
 
 ## Hackathon
 
@@ -617,10 +624,10 @@ An AI security review found 2 High, 2 Medium, 1 Low and several informational fi
 
 | Criterion | How Decoy meets it |
 |---|---|
-| Working product (30) | One command runs the API and web against a live testnet deployment; `bun run verify` checks every on-chain claim with no key; 349 tests pass. |
+| Working product (30) | One command runs the API and web against a live testnet deployment; `bun run verify` checks every on-chain claim with no key; 467 tests pass. |
 | Innovation (25) | The CAP-85 tag is used as a kill switch: the transaction that proves an exploit also pays for it and stops every copy of the code. Commit and reveal stops copied claims. Fleet upgrades alone are not new in this hackathon; Decoy builds on them. |
 | Market fit (25) | For Soroban protocols that run many copies of one contract (pools, vaults, smart accounts) and for whitehats who want payment without negotiation. Hunters get a CLI plugin and a browser flow. |
-| Code quality (20) | 49 contract tests, 343 backend tests, 18 web tests, clippy with warnings denied, and a STRIDE threat model (see [Security](#security)). |
+| Code quality (20) | 49 contract tests, 36 ZK tests (claimer and circuit), 344 backend tests, 38 web tests, clippy with warnings denied, and a STRIDE threat model (see [Security](#security)). |
 
 ### 2026 features used
 
