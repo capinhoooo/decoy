@@ -1,0 +1,99 @@
+{
+ "network": "testnet",
+ "generatedAt": "2026-12-28T17:35:07.548Z",
+ "contracts": {
+  "tripwire": "CC5Q55UF22TEJP3SMHX5OOM4O4XREGKPS6JHSPZCTANPMWLOJEFZUWPV",
+  "decoy": "CCBKBATN5A5IY5QCJ5EVCM5FRIAVY5MLJMPTWOQTTXAFJVIYXQBB7GAO",
+  "production": [
+   "CCZCRG6BYCATYSMXINGJRC44XTB2KDRSVODU635G73NL3QHZKLXFI7HE",
+   "CD636HP7U4IXU3HNKVPAQNGBWERVT3UVRKQGS64OYLXQDSV4QJ5O6FQP"
+  ],
+  "tokens": {
+   "ZKA": "CBO3D6G5GLZHYSVFMKQZZF275VPEVPJRWCK6DTN6LPW5J7ON5KCRORQE",
+   "ZKB": "CCFDWF3B4IVPWIFGI4VJ2ENZFZFGKUHS6LBPQGTKPALIEARSEYKI6FHA",
+   "XLM": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+  },
+  "registry": "CDBL7MNO7UI5OAAIC67UIWKQ4P3S6RVQSFCQXUHUW6TOFCXSYRPNHY4S",
+  "claimer": "CBZGCLLVPYGYFFRXYT6ASZEOE3WEZZLB6I65MBDTKW4VR3OI4MPXMQ3S"
+ },
+ "claimerDeployLedger": 6491125,
+ "tag": {
+  "owner": "CC5Q55UF22TEJP3SMHX5OOM4O4XREGKPS6JHSPZCTANPMWLOJEFZUWPV",
+  "name": "decoy-pool"
+ },
+ "wasm": {
+  "tripwire": "967c01146fe65614d1ec8f5201907669a62b8e4925d6e99cbd5e6f37d362dc59",
+  "pool_v1": "5d7e6e3c0929b473f9b92f26941f0634fe389b5227d1b0d08ecabd6d12cef6e5",
+  "pool_frozen": "e9645af7e66470819b321a1af67fa9b537f0867a62f493c060930716cd51d886",
+  "claimer": "a9c5314360f1aea310f7391fed9357edb032caedd3d62c4eedc7e6047b2ec5cd"
+ },
+ "bounty": "1000000000",
+ "accounts": {
+  "hunter": "GAQQQ4Z5AQXR6N7Q3WP52CZZAXHKM5VITOV3OJLPNH7F6GX3MSVI4O6Z",
+  "relayer": "GCEOEW66ADPKZCHZVZO7VSPENV2S2X6BWPWPWSYTKMEVVVO57ZCWLKFD",
+  "faucet": "GAUJBI7IRH2NQ2TVSDHIRWOT5EA62632ZQ4YTAYVV7PJQWL6VH6OF3XG"
+ },
+ "transactions": [
+  {
+   "label": "commit (hunter, signed in Albedo)",
+   "hash": "4fc9a68bbd746f0ad1c4bdbf66dc43c08c624dafdb35c13107821ad03590257f",
+   "ledger": 6491196,
+   "createdAt": "1798479641",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "announce (relayer)",
+   "hash": "7d12b32555bb007632e8b9665c76782fda67b579d26c22fd96d433824d7a1825",
+   "ledger": 6491201,
+   "createdAt": "1798479666",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "upload exploit wasm (relayer)",
+   "hash": "f3b6bd3e03ebb60747f0a41d21682697c88acbfdece5dc74c3aab18d895b296d",
+   "ledger": 6491202,
+   "createdAt": "1798479671",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "claimer deploys exploit (relayer)",
+   "hash": "293822f0e5d9994a449055c0e27b974913ca2c63f1bf33985dfea5b7d4bd4aca",
+   "ledger": 6491203,
+   "createdAt": "1798479676",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "fund exploit ZKA (testnet faucet)",
+   "hash": "747ef8cb0c6db8eefde0c01280fd7c33dc8d84acf4ca8ff06891f0277a6bffd6",
+   "ledger": 6491204,
+   "createdAt": "1798479681",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "fund exploit ZKB (testnet faucet)",
+   "hash": "c2212a31abd6427259ab1421221d044401f86905b0c76b12e6fef933bb1f7f6a",
+   "ledger": 6491205,
+   "createdAt": "1798479686",
+   "status": "SUCCESS"
+  },
+  {
+   "label": "claim_anon (relayer, browser proof)",
+   "hash": "bf1c733bd05e51ee94bc84d92d4675ad90eb36779c80a6c938db338ff0fa6aaf",
+   "ledger": 6491273,
+   "createdAt": "1798480026",
+   "status": "SUCCESS"
+  }
+ ],
+ "note": "Anonymous claim made in a web browser at decoy-web.decoy-backend.workers.dev/zk/claim on 2026-12-28: the hunter signed only the commit in Albedo; the proof was generated in the page with bb.js; a relayer sent announce, upload, deploy and claim_anon; a testnet faucet funded the reference exploit.",
+ "webRun": {
+  "claimTx": "bf1c733bd05e51ee94bc84d92d4675ad90eb36779c80a6c938db338ff0fa6aaf",
+  "recipient": "GD3AGWB3AQTYGMGHJRMAMC5DEKVM34GYNPAIZ2FOGTFMZE3UTIYREU4I",
+  "recipientExistedBefore": false,
+  "nullifierHash": "09d6f5acd58ec744a760a679dc0950c44eea3687a8a06f846bbe50568eea595a",
+  "wasmHash": "d043b54c06566fbc4371a5a4ab555738344efc3b3b19fe583678e9986eb437dd",
+  "exploit": "CCQETTDMHMQZQB66K73YROV3W77PCQ5UAPTFI3OPPISEIMJB2SLEY6HD",
+  "proveMs": 871,
+  "proofBytes": 7616,
+  "anonymitySet": 3
+ }
+}

@@ -41,3 +41,14 @@ slim('zk', 'zk', (p) => {
   delete p.accounts
   delete p.rpcUrl
 })
+
+// The anonymous claim made from the browser: only the run's own transactions, no XDR.
+slim('zk-web', 'zk-web', (p) => {
+  const run = (p.transactions as Array<Tx & { label: string }>).filter((t) =>
+    /^(commit \(hunter|announce \(relayer|upload exploit|claimer deploys|fund exploit|claim_anon)/.test(t.label),
+  )
+  for (const tx of run) stripXdr(tx)
+  p.transactions = run
+  delete p.rpcUrl
+  delete p.costs
+})
