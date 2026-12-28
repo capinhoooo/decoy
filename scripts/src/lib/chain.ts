@@ -89,21 +89,32 @@ export async function retry<T>(fn: () => Promise<T>, attempts = 6): Promise<T> {
   }
 }
 
+/** Runs on the simulated auth entries before anything is signed; throw to refuse. */
+export type AuthGuard = (auth: xdr.SorobanAuthorizationEntry[]) => void;
+
 /** Simulates, assembles, signs, sends and waits. Throws with decoded diagnostics on failure. */
 export async function submit(
   source: Keypair,
   op: xdr.Operation,
   label: string,
+  authGuard?: AuthGuard,
 ): Promise<{ proof: TxProof; returnValue?: xdr.ScVal }> {
   try {
-    return await submitOnce(source, op, label);
+    return await submitOnce(source, op, label, authGuard);
   } catch (err) {
     // A load-balanced RPC can simulate on a node one ledger behind, under-sizing the
     // footprint; the failed tx changed no state, so re-simulate once a ledger later.
-    if (!(err instanceof ResourceLimitError)) throw err;
-    console.log(`  ${label}: ${err.hash} hit a resource limit from a stale simulation, retrying`);
-    await Bun.sleep(6_000);
-    return submitOnce(source, op, label);
+    if (err instanceof ResourceLimitError) {
+      console.log(`  ${label}: ${err.hash} hit a resource limit from a stale simulation, retrying`);
+      await Bun.sleep(6_000);
+      return submitOnce(source, op, label, authGuard);
+    }
+    // A tx dropped from the queue past its time bound can never land, so sending again is safe.
+    if (err instanceof DroppedError) {
+      console.log(`  ${label}: ${err.hash} was dropped and has expired, sending again`);
+      return submitOnce(source, op, label, authGuard);
+    }
+    throw err;
   }
 }
 
@@ -113,10 +124,17 @@ class ResourceLimitError extends Error {
   }
 }
 
+class DroppedError extends Error {
+  constructor(readonly hash: string, message: string) {
+    super(message);
+  }
+}
+
 async function submitOnce(
   source: Keypair,
   op: xdr.Operation,
   label: string,
+  authGuard?: AuthGuard,
 ): Promise<{ proof: TxProof; returnValue?: xdr.ScVal }> {
   const account = await retry(() => server.getAccount(source.publicKey()));
   const raw = new TransactionBuilder(account, { fee: INCLUSION_FEE, networkPassphrase: PASSPHRASE })
@@ -127,6 +145,7 @@ async function submitOnce(
   if (rpc.Api.isSimulationError(sim)) {
     throw new Error(`${label}: simulation failed: ${sim.error}`);
   }
+  authGuard?.(sim.result?.auth ?? []);
   const tx = rpc.assembleTransaction(raw, sim).build();
   tx.sign(source);
   const sent = await retry(() => server.sendTransaction(tx));
@@ -138,6 +157,11 @@ async function submitOnce(
     sleepStrategy: rpc.LinearSleepStrategy,
   });
   if (res.status === rpc.Api.GetTransactionStatus.NOT_FOUND) {
+    const maxTime = Number(tx.timeBounds?.maxTime ?? 0);
+    // 30 s past the bound covers ledger close time lagging the local clock.
+    const expired = maxTime > 0 && Date.now() / 1000 > maxTime + 30;
+    const late = expired ? await retry(() => server.getTransaction(sent.hash)) : null;
+    if (late?.status === rpc.Api.GetTransactionStatus.NOT_FOUND) throw new DroppedError(sent.hash, `${label}: ${sent.hash} dropped`);
     throw new Error(`${label}: ${sent.hash} not found after polling`);
   }
   const proof: TxProof = {

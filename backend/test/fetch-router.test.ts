@@ -52,6 +52,11 @@ async function pair(
   if (!opts.zkOff) {
     zk.viewValue = ZK_VIEW;
     zk.spent.add(SPENT);
+    zk.leavesValue = {
+      claimer: contractId(20),
+      leaves: [0, 1, 2].map((index) => ({ index, leaf: 'aa'.repeat(32), root: 'bb'.repeat(32), ledger: 6474500 + index, txHash: 'cc'.repeat(32) })),
+      nextIndex: 3,
+    };
   }
   const events = new FakeEvents();
   events.up = opts.up ?? true;
@@ -114,6 +119,15 @@ const PATHS = [
   `/v1/zk/nullifier/0x${SPENT.slice(2)}`,
   `/v1/zk/nullifier/${SPENT}/extra`,
   '/v1/zk/nullifier',
+  '/v1/zk/leaves',
+  '/v1/zk/leaves?from=1&limit=1',
+  '/v1/zk/leaves?from=3',
+  '/v1/zk/leaves?limit=0',
+  '/v1/zk/leaves?limit=1001',
+  '/v1/zk/leaves?from=-1',
+  '/v1/zk/leaves?from=x',
+  '/v1/zk/leaves?extra=1',
+  '/v1/zk/leaves/extra',
   '/nope',
 ];
 
@@ -149,7 +163,7 @@ describe('fetch router matches the Fastify app', () => {
 
   test('ZK off: /v1/zk is {deployed:false}, nullifier lookups are 404 NOT_DEPLOYED on both stacks', async () => {
     const off = await pair({ zkOff: true });
-    for (const path of ['/v1/zk', `/v1/zk/nullifier/${SPENT}`, `/v1/zk/nullifier/${SPENT.toUpperCase()}`]) {
+    for (const path of ['/v1/zk', '/v1/zk/leaves', `/v1/zk/nullifier/${SPENT}`, `/v1/zk/nullifier/${SPENT.toUpperCase()}`]) {
       const f = await off.app.inject({ method: 'GET', url: path });
       const w = await off.router(new Request(`http://api.test${path}`));
       expect(w.status).toBe(f.statusCode);

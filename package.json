@@ -11,8 +11,8 @@
     "demo": "bun run build:contracts && bun run build:release && bun run deploy && cd scripts && bun src/demo.ts && bun src/patch.ts && bun src/govern.ts && bun src/govern-pq.ts",
     "verify": "cd scripts && bun install --frozen-lockfile && bun src/verify.ts",
     "keepalive": "cd scripts && bun src/keepalive.ts",
-    "test:zk": "cd zk/anon_claim_contract && stellar contract build && cargo test --locked && cd ../anon_claim && if command -v nargo >/dev/null; then nargo test; else echo 'nargo not installed: skipped the 12 circuit tests (noirup -v 1.0.0)'; fi",
-    "test": "bun run test:contracts && bun run test:zk && cd backend && bun install --frozen-lockfile && bun test && cd ../web && bun install --frozen-lockfile && bun run test",
+    "test:zk": "cd zk/anon_claim_contract && stellar contract build && cargo test --locked && cargo build --locked --quiet --profile witness --example zkwit && cd ../anon_claim && if command -v nargo >/dev/null; then nargo test; else echo 'nargo not installed: skipped the 12 circuit tests (noirup -v 1.0.0)'; fi",
+    "test": "bun run test:contracts && bun run test:zk && cd scripts && bun install --frozen-lockfile && bun run test && cd ../backend && bun install --frozen-lockfile && bun test && cd ../web && bun install --frozen-lockfile && bun run test",
     "patch": "cd scripts && bun src/patch.ts",
     "keeper": "cd scripts && bun src/keeper.ts",
     "reproduce": "cd scripts && bun src/reproduce.ts",
@@ -23,6 +23,9 @@
     "scene": "cd scripts && PROOFS_PATH=../proofs/rehearsal.json bun src/rehearsal-act.ts",
     "owner-drill": "cd scripts && bun src/owner-drill.ts",
     "zk:rehearsal": "cd scripts && PROOFS_PATH=../proofs/zk.json KEYS_PATH=../.decoy-zk-keys.json bun src/zk-rehearsal.ts",
-    "zk:claim": "cd scripts && PROOFS_PATH=../proofs/zk.json KEYS_PATH=../.decoy-zk-keys.json bun src/zk-claim.ts"
+    "zk:claim": "cd scripts && PROOFS_PATH=../proofs/zk.json KEYS_PATH=../.decoy-zk-keys.json bun src/zk-claim.ts",
+    "zk:hunter-fleet": "cd scripts && PROOFS_PATH=../proofs/zk-hunter.json KEYS_PATH=../.decoy-zk-keys.json bun src/zk-rehearsal.ts --no-claim",
+    "zk:hunter-fund": "cd scripts && PROOFS_PATH=../proofs/zk-hunter.json KEYS_PATH=../.decoy-zk-keys.json bun src/zk-rehearsal.ts --fund",
+    "zk:hunter": "cd scripts && PROOFS_PATH=../proofs/zk-hunter.json KEYS_PATH=../.decoy-zk-keys.json bun src/zk-claim.ts"
   }
 }

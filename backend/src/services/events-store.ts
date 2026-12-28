@@ -20,8 +20,18 @@ export interface StoredEvent {
   ts: string;
 }
 
+export interface ChainOrderQuery {
+  tripwire: string;
+  kind: string;
+  /** Rows of this kind to skip, oldest first. */
+  offset: number;
+  limit: number;
+}
+
 export interface EventStore {
   list(q: EventQuery): Promise<StoredEvent[]>;
+  /** Oldest first, for replaying a contract's history (the claimer's leaves). */
+  chainOrder(q: ChainOrderQuery): Promise<StoredEvent[]>;
 }
 
 export interface AlertQuery {
@@ -96,6 +106,24 @@ export class PrismaEventStore implements EventStore, AlertReader, Database, Work
       },
       // RPC event ids are zero padded TOIDs, so string order is chain order.
       orderBy: { id: 'desc' },
+      take: q.limit,
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      contract: r.contract,
+      kind: r.kind,
+      data: r.data,
+      ledger: r.ledger,
+      txHash: r.txHash,
+      ts: r.ts.toISOString(),
+    }));
+  }
+
+  async chainOrder(q: ChainOrderQuery): Promise<StoredEvent[]> {
+    const rows = await this.prisma.chainEvent.findMany({
+      where: { tripwire: q.tripwire, kind: q.kind },
+      orderBy: { id: 'asc' },
+      skip: q.offset,
       take: q.limit,
     });
     return rows.map((r) => ({

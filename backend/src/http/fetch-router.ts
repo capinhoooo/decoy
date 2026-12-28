@@ -15,11 +15,14 @@ import {
   eventsResponseSchema,
   health,
   healthResponseSchema,
+  leavesQuerySchema,
+  leavesResponseSchema,
   listAlerts,
   listEvents,
   nullifierParamsSchema,
   nullifierResponseSchema,
   proofs,
+  zkLeaves,
   zkNullifier,
   zkResponseSchema,
   zkView,
@@ -27,6 +30,7 @@ import {
   type CommitmentQuery,
   type EventsQuery,
   type HandlerDeps,
+  type LeavesQuery,
   type NullifierParams,
 } from './handlers.ts';
 
@@ -110,6 +114,12 @@ export function createFetchRouter(o: RouterOptions): (req: Request) => Promise<R
       cache: 'public, max-age=5',
       serialize: s(zkResponseSchema),
       run: async () => ({ body: await zkView(o) }),
+    },
+    '/v1/zk/leaves': {
+      cache: 'public, max-age=5',
+      query: v(leavesQuerySchema),
+      serialize: s(leavesResponseSchema),
+      run: async (q) => ({ body: await zkLeaves(o, q as unknown as LeavesQuery) }),
     },
   };
 

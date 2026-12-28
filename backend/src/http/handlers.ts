@@ -5,7 +5,7 @@ import { PublicError } from '../lib/errors.ts';
 import { POOL_ERRORS, TRIP_ERRORS } from '../lib/stellar/errors.ts';
 import type { ChainReader } from '../services/chain.ts';
 import type { AlertReader, Database, EventStore } from '../services/events-store.ts';
-import type { ZkReader } from '../services/zk.ts';
+import { ZK_LEAVES_MAX, type ZkReader } from '../services/zk.ts';
 
 export interface HandlerDeps {
   chain: ChainReader;
@@ -149,6 +149,41 @@ export const nullifierParamsSchema = {
   },
 } as const;
 
+export interface LeavesQuery {
+  from: number;
+  limit: number;
+}
+
+export const leavesQuerySchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    from: { type: 'integer', minimum: 0, maximum: 1_048_576, default: 0 },
+    limit: { type: 'integer', minimum: 1, maximum: ZK_LEAVES_MAX, default: ZK_LEAVES_MAX },
+  },
+} as const;
+
+export const leavesResponseSchema = {
+  type: 'object',
+  properties: {
+    claimer: { type: 'string' },
+    leaves: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          index: { type: 'integer' },
+          leaf: { type: 'string' },
+          root: { type: 'string' },
+          ledger: { type: 'integer' },
+          txHash: { type: 'string' },
+        },
+      },
+    },
+    nextIndex: { type: 'integer' },
+  },
+} as const;
+
 const nullable = (type: string) => ({ type: [type, 'null'] });
 
 export const zkResponseSchema = {
@@ -283,4 +318,9 @@ export function zkView(d: Pick<HandlerDeps, 'zk'>) {
 export function zkNullifier(d: Pick<HandlerDeps, 'zk'>, p: NullifierParams) {
   if (!/^[0-9a-f]{64}$/.test(p.hash)) throw badRequest('nullifier hash must be 64 lowercase hex characters');
   return d.zk.nullifier(p.hash);
+}
+
+/** Untrusted by design: clients recompute the root and compare it with the claimer's. */
+export function zkLeaves(d: Pick<HandlerDeps, 'zk'>, q: LeavesQuery) {
+  return d.zk.leaves(q.from, q.limit);
 }

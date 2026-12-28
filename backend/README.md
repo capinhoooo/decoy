@@ -60,6 +60,7 @@ All routes are `GET`. Responses set `cache-control: public, max-age=5` where the
 | `/v1/commitment` | `commitment_of(hunter, exploit, salt)` from the tripwire, plus `committed_at` | see the [root README](../README.md#a-against-the-local-api) |
 | `/v1/zk` | Anonymous ZK claims ([docs](../docs/zk-anonymous-claims.md)): the claimer and its fleet, status, versions, tree `nextIndex` and `latestRoot`, the 200 newest indexed claimer events, claims with a live `spent` flag, measured limits from `proofs/zk.json`. `{"deployed":false}` when the ZK ids are unset | `{"tree":{"depth":20,"nextIndex":3},"claims":[{"spent":true}]}` (trimmed) |
 | `/v1/zk/nullifier/:hash` | `is_spent(hash)` on the claimer; `hash` is 64 lowercase hex, anything else is a 400. 20 a minute per IP | `{"nullifierHash":"0a50…","spent":true}` |
+| `/v1/zk/leaves` | Every indexed `committed` leaf of the claimer in index order, so a hunter can rebuild the tree after the RPC's 7 day retention. `from` (default 0) and `limit` (1 to 1,000, default 1,000); `nextIndex` is the index to ask for next. Postgres only, no RPC call. A gap in the indexed leaves is a 503 `ZK_LEAVES_INCOMPLETE`, never a list with a hole. Untrusted by design: `zk:claim` recomputes every root and compares the last with the claimer's `latest_root` | `{"claimer":"CDZO…","leaves":[{"index":0,"leaf":"0049…","root":"1ae4…","ledger":6482335,"txHash":"a5cd…"}],"nextIndex":3}` (trimmed) |
 
 Inputs are validated with JSON schemas; strkeys are checked with the SDK, salts must be 64 hex characters.
 
@@ -189,7 +190,7 @@ bun run typecheck
 bun run lint
 ```
 
-350 pass across 18 files in [`test/`](test): routes, config, deployment loading, events paging, ZK claimer events (decoded from real testnet XDR), `/v1/zk` and nullifier validation, alerts and the webhook signature, GitHub reports (report Markdown, JWT signature, API calls, idempotency, retries), fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
+368 pass across 18 files in [`test/`](test): routes, config, deployment loading, events paging, ZK claimer events (decoded from real testnet XDR), `/v1/zk`, `/v1/zk/leaves` (paging, gaps, parity with the Workers router) and nullifier validation, alerts and the webhook signature, GitHub reports (report Markdown, JWT signature, API calls, idempotency, retries), fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
 
 ## Layout
 
@@ -200,7 +201,7 @@ bun run lint
 | [`src/routes/`](src/routes) | `/health` and `/v1` |
 | [`src/services/chain.ts`](src/services/chain.ts) | Route-facing chain reads with the stale-while-revalidate cache |
 | [`src/services/events-store.ts`](src/services/events-store.ts) | Event storage and paging |
-| [`src/services/zk.ts`](src/services/zk.ts) | `/v1/zk` reads: claimer and tripwire views, indexed claimer events, `is_spent` |
+| [`src/services/zk.ts`](src/services/zk.ts) | `/v1/zk` reads: claimer and tripwire views, indexed claimer events, `is_spent`, and the leaves for `/v1/zk/leaves` |
 | [`src/workers/`](src/workers) | Keeper, events, keepalive, job runner |
 | [`src/alerts/`](src/alerts) | Rules and webhook sink |
 | [`src/github/`](src/github) | App JWT (WebCrypto), GitHub client, report Markdown, reporter and its store |

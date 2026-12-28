@@ -14,10 +14,11 @@ import type {
   StatusView,
 } from '../src/services/chain.ts';
 import type { VerifyView } from '../src/services/verify.ts';
-import type { NullifierView, ZkNotDeployed, ZkReader, ZkView } from '../src/services/zk.ts';
+import { zkNotConfigured, type NullifierView, type ZkLeavesView, type ZkNotDeployed, type ZkReader, type ZkView } from '../src/services/zk.ts';
 import type {
   AlertQuery,
   AlertReader,
+  ChainOrderQuery,
   Database,
   EventQuery,
   EventStore,
@@ -86,6 +87,15 @@ export class FakeZk implements ZkReader {
     this.nullifierCalls.push(hash);
     return { nullifierHash: hash, spent: this.spent.has(hash) };
   }
+  leavesValue: ZkLeavesView | null = null;
+  leavesCalls: [number, number][] = [];
+  async leaves(from: number, limit: number): Promise<ZkLeavesView> {
+    if (this.failWith) throw this.failWith;
+    this.leavesCalls.push([from, limit]);
+    if (!this.leavesValue) throw zkNotConfigured();
+    const leaves = this.leavesValue.leaves.slice(from, from + limit);
+    return { claimer: this.leavesValue.claimer, leaves, nextIndex: from + leaves.length };
+  }
 }
 
 export class FakeEvents implements EventStore, AlertReader, Database {
@@ -106,6 +116,13 @@ export class FakeEvents implements EventStore, AlertReader, Database {
       .filter((r) => !q.before || r.id < q.before)
       .sort((a, b) => (a.id < b.id ? 1 : -1))
       .slice(0, q.limit)
+      .map(({ tripwire: _t, ...r }) => r);
+  }
+  async chainOrder(q: ChainOrderQuery): Promise<StoredEvent[]> {
+    return this.rows
+      .filter((r) => r.tripwire === q.tripwire && r.kind === q.kind)
+      .sort((a, b) => (a.id < b.id ? -1 : 1))
+      .slice(q.offset, q.offset + q.limit)
       .map(({ tripwire: _t, ...r }) => r);
   }
   async ping() {

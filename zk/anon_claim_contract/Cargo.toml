@@ -31,3 +31,9 @@ debug-assertions = false
 panic = "abort"
 codegen-units = 1
 lto = true
+
+# Host build of the zkwit example: hashing a whole tree in a debug build takes seconds per 100 leaves.
+[profile.witness]
+inherits = "dev"
+opt-level = 3
+debug = 0

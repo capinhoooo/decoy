@@ -62,6 +62,24 @@ export interface ZkView {
   limits: ZkLimits;
 }
 
+export interface ZkLeaf {
+  index: number;
+  leaf: string;
+  root: string;
+  ledger: number;
+  txHash: string;
+}
+
+export interface ZkLeavesView {
+  claimer: string;
+  leaves: ZkLeaf[];
+  /** Index to ask for next; equals the indexed leaf count on the last page. */
+  nextIndex: number;
+}
+
+/** Leaves per /v1/zk/leaves page; the tree holds 2^20. */
+export const ZK_LEAVES_MAX = 1000;
+
 export interface NullifierView {
   nullifierHash: string;
   spent: boolean;
@@ -72,6 +90,8 @@ export interface ZkReader {
   view(): Promise<ZkView | ZkNotDeployed>;
   /** `hash` is already validated as 64 lowercase hex. */
   nullifier(hash: string): Promise<NullifierView>;
+  /** Committed leaves in index order from `from`; both already validated. */
+  leaves(from: number, limit: number): Promise<ZkLeavesView>;
 }
 
 interface ChainPart {
@@ -232,6 +252,38 @@ export class ZkService implements ZkReader {
     const spent = known ?? (await this.deadline(this.spent(zk, hash, this.lookups)));
     return { nullifierHash: hash, spent };
   }
+
+  /**
+   * Indexed `committed` rows in chain order, which is index order. A row whose index is
+   * not its position means the indexer missed leaves (it started after the first commit),
+   * so the page is refused rather than served with a hole a prover would trip on.
+   */
+  async leaves(from: number, limit: number): Promise<ZkLeavesView> {
+    const zk = this.zk;
+    if (!zk) throw zkNotConfigured();
+    if (!Number.isInteger(from) || from < 0 || !Number.isInteger(limit) || limit < 1 || limit > ZK_LEAVES_MAX) {
+      throw new PublicError(400, 'BAD_REQUEST', `from must be a non-negative integer and limit 1 to ${ZK_LEAVES_MAX}`);
+    }
+    const rows = await this.deps.events.chainOrder({ tripwire: zkEventsKey(zk.claimerId), kind: 'committed', offset: from, limit });
+    const leaves = rows.map((r, i) => {
+      const l = leafOf(r);
+      if (l.index !== from + i) {
+        this.deps.log.error({ claimer: zk.claimerId, expected: from + i, got: l.index, alert: 'ZK_LEAVES_GAP' }, 'zk leaves: indexed leaves have a gap');
+        throw new PublicError(503, 'ZK_LEAVES_INCOMPLETE', `Leaf ${from + i} is not indexed; the leaf list cannot be served`);
+      }
+      return l;
+    });
+    return { claimer: zk.claimerId, leaves, nextIndex: from + leaves.length };
+  }
+}
+
+function leafOf(e: StoredEvent): ZkLeaf {
+  const d = e.data as Record<string, unknown>;
+  const { index, leaf, root } = d ?? {};
+  if (!Number.isInteger(index) || typeof leaf !== 'string' || !HEX32.test(leaf) || typeof root !== 'string' || !HEX32.test(root)) {
+    throw new Error(`stored committed ${e.id} is malformed`);
+  }
+  return { index: index as number, leaf, root, ledger: e.ledger, txHash: e.txHash };
 }
 
 function decodeU32(v: xdr.ScVal): number {

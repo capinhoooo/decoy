@@ -8,5 +8,5 @@
     "types": ["bun"],
     "noEmit": true
   },
-  "include": ["src", "bin"]
+  "include": ["src", "bin", "test"]
 }

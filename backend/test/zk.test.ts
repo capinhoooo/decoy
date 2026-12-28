@@ -15,7 +15,7 @@ import { ZkEventError, decodeZkEvent, zkEventsKey } from '../src/lib/stellar/zk-
 import { INSTRUCTION_LIMIT, NO_LIMITS, zkFacts } from '../src/lib/zk-proofs.ts';
 import { buildApp } from '../src/app.ts';
 import { createFetchRouter } from '../src/http/fetch-router.ts';
-import { ZkService, type ZkView } from '../src/services/zk.ts';
+import { ZkService, type ZkLeavesView, type ZkView } from '../src/services/zk.ts';
 import { cursorBefore } from '../src/workers/events.ts';
 import { createZkEventsIndexer, withZkPass, zkCursorId } from '../src/workers/zk-events.ts';
 import {
@@ -671,5 +671,133 @@ describe('nullifier lookups stay out of the logs', () => {
     const dump = JSON.stringify(lines);
     expect(dump).toContain('/v1/zk/nullifier/:hash');
     expect(dump).not.toContain(UNSPENT);
+  });
+});
+
+describe('ZkService.leaves', () => {
+  const service = (events: FakeEvents, zk: ZkConfig | null = ZK) =>
+    new ZkService(zk, {
+      soroban: new FakeSoroban().soroban,
+      events,
+      log: silent,
+      network: 'testnet',
+      limits: NO_LIMITS,
+      cacheTtlMs: 5_000,
+      cacheStaleMs: 0,
+    });
+  const indexed = (filter: (e: DecodedEvent) => boolean = () => true) => {
+    const events = new FakeEvents();
+    for (const e of decodeAll().filter(filter)) events.rows.push({ ...e, ts: e.ts.toISOString() });
+    return events;
+  };
+
+  test('the real testnet leaves in index order, with root, ledger and tx; never an RPC call', async () => {
+    const fake = new FakeSoroban();
+    const s = new ZkService(ZK, { soroban: fake.soroban, events: indexed(), log: silent, network: 'testnet', limits: NO_LIMITS, cacheTtlMs: 5_000, cacheStaleMs: 0 });
+    const view = await s.leaves(0, 1000);
+    const committed = decodeAll().filter((e) => e.kind === 'committed');
+    expect(view.claimer).toBe(CLAIMER);
+    expect(view.nextIndex).toBe(3);
+    expect(view.leaves).toEqual(
+      committed.map((e) => ({ ...(e.data as { index: number; leaf: string; root: string }), ledger: e.ledger, txHash: e.txHash })),
+    );
+    expect(view.leaves[1]!.txHash).toBe(zkProofs.zk.hunterCommitTx);
+    expect(view.leaves[2]!.root).toBe(zkProofs.zk.root);
+    expect(fake.calls).toEqual([]);
+  });
+
+  test('pages by index: from and limit, nextIndex follows the last leaf', async () => {
+    const s = service(indexed());
+    expect((await s.leaves(1, 1)).leaves.map((l) => l.index)).toEqual([1]);
+    expect((await s.leaves(1, 1)).nextIndex).toBe(2);
+    expect(await s.leaves(3, 10)).toEqual({ claimer: CLAIMER, leaves: [], nextIndex: 3 });
+  });
+
+  test('a gap in the indexed leaves is a 503, never a list with a hole', async () => {
+    const { log, lines } = capturingLogger();
+    const events = indexed((e) => !(e.kind === 'committed' && e.data.index === 0));
+    const s = new ZkService(ZK, { soroban: new FakeSoroban().soroban, events, log, network: 'testnet', limits: NO_LIMITS, cacheTtlMs: 1, cacheStaleMs: 0 });
+    const err = (await s.leaves(0, 1000).catch((e: unknown) => e)) as PublicError;
+    expect(err).toBeInstanceOf(PublicError);
+    expect(err.statusCode).toBe(503);
+    expect(err.code).toBe('ZK_LEAVES_INCOMPLETE');
+    expect(lines.some((l) => l.alert === 'ZK_LEAVES_GAP')).toBe(true);
+  });
+
+  test('a malformed stored row is an internal error, not served', async () => {
+    const events = indexed();
+    const row = events.rows.find((r) => r.kind === 'committed')!;
+    row.data = { index: 0, leaf: 'zz', root: zkProofs.zk.root };
+    const err = await service(events).leaves(0, 10).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(PublicError);
+  });
+
+  test('off: 404 NOT_DEPLOYED; bad bounds are 400 for callers that skip the schema', async () => {
+    const off = (await service(indexed(), null).leaves(0, 10).catch((e: unknown) => e)) as PublicError;
+    expect(off.statusCode).toBe(404);
+    for (const [from, limit] of [[-1, 10], [0, 0], [0, 1001], [1.5, 10]] as const) {
+      const err = (await service(indexed()).leaves(from, limit).catch((e: unknown) => e)) as PublicError;
+      expect(err.statusCode).toBe(400);
+    }
+  });
+
+  test('other claimers and fleet rows never leak into the list', async () => {
+    const events = indexed();
+    const other = decodeAll()[0]!;
+    events.rows.push({ ...other, tripwire: zkEventsKey(TRIPWIRE), id: '0000000000000000001-0000000000', ts: other.ts.toISOString() });
+    events.rows.push({ ...other, tripwire: ZK_TRIPWIRE, id: '0000000000000000002-0000000000', ts: other.ts.toISOString() });
+    expect((await service(events).leaves(0, 10)).leaves).toHaveLength(3);
+  });
+});
+
+describe('GET /v1/zk/leaves', () => {
+  let app: FastifyInstance | null = null;
+  afterEach(async () => {
+    await app?.close();
+    app = null;
+  });
+  const LEAVES = {
+    claimer: CLAIMER,
+    leaves: [0, 1, 2].map((index) => ({ index, leaf: 'aa'.repeat(32), root: 'bb'.repeat(32), ledger: 10 + index, txHash: 'cc'.repeat(32), extra: 'dropped' })),
+    nextIndex: 3,
+  } as unknown as ZkLeavesView;
+
+  test('defaults to from=0, limit=1000; schema drops unknown fields; cacheable for 5 s', async () => {
+    const zk = new FakeZk();
+    zk.leavesValue = LEAVES;
+    ({ app } = await makeApp({ zk }));
+    const res = await app.inject({ url: '/v1/zk/leaves' });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['cache-control']).toBe('public, max-age=5');
+    const body = res.json() as ZkLeavesView;
+    expect(body.nextIndex).toBe(3);
+    expect(body.leaves[0]).toEqual({ index: 0, leaf: 'aa'.repeat(32), root: 'bb'.repeat(32), ledger: 10, txHash: 'cc'.repeat(32) });
+    expect(zk.leavesCalls).toEqual([[0, 1000]]);
+    expect((await app.inject({ url: '/v1/zk/leaves?from=2&limit=5' })).json()).toMatchObject({ nextIndex: 3, leaves: [{ index: 2 }] });
+  });
+
+  test('bad paging is a 400 that never reaches the store', async () => {
+    const zk = new FakeZk();
+    zk.leavesValue = LEAVES;
+    ({ app } = await makeApp({ zk }));
+    for (const q of ['from=-1', 'limit=0', 'limit=1001', 'from=abc', 'from=1048577', 'x=1']) {
+      const res = await app.inject({ url: `/v1/zk/leaves?${q}` });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ statusCode: 400, code: 'FST_ERR_VALIDATION' });
+    }
+    expect(zk.leavesCalls).toEqual([]);
+  });
+
+  test('off is 404 NOT_DEPLOYED; failures keep the public shape and no cache header', async () => {
+    const zk = new FakeZk();
+    ({ app } = await makeApp({ zk }));
+    const off = await app.inject({ url: '/v1/zk/leaves' });
+    expect(off.statusCode).toBe(404);
+    expect(off.json()).toMatchObject({ code: 'NOT_DEPLOYED' });
+    zk.failWith = new PublicError(503, 'ZK_LEAVES_INCOMPLETE', 'Leaf 0 is not indexed; the leaf list cannot be served');
+    const gap = await app.inject({ url: '/v1/zk/leaves' });
+    expect(gap.statusCode).toBe(503);
+    expect(gap.headers['cache-control']).toBeUndefined();
   });
 });

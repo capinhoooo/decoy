@@ -6,6 +6,8 @@ import {
   commitmentQuerySchema,
   commitmentResponseSchema,
   errorCodes,
+  leavesQuerySchema,
+  leavesResponseSchema,
   eventsQuerySchema,
   eventsResponseSchema,
   listAlerts,
@@ -13,6 +15,7 @@ import {
   nullifierParamsSchema,
   nullifierResponseSchema,
   proofs,
+  zkLeaves,
   zkNullifier,
   zkResponseSchema,
   zkView,
@@ -20,6 +23,7 @@ import {
   type CommitmentQuery,
   type EventsQuery,
   type HandlerDeps,
+  type LeavesQuery,
   type NullifierParams,
 } from '../http/handlers.ts';
 
@@ -79,6 +83,16 @@ export const v1Routes: FastifyPluginAsync<Opts> = async (app, deps) => {
     reply.header('cache-control', 'public, max-age=5');
     return view;
   });
+
+  app.get<{ Querystring: LeavesQuery }>(
+    '/zk/leaves',
+    { schema: { querystring: leavesQuerySchema, response: { 200: leavesResponseSchema } } },
+    async (request, reply) => {
+      const view = await zkLeaves(deps, request.query);
+      reply.header('cache-control', 'public, max-age=5');
+      return view;
+    },
+  );
 
   app.get<{ Params: NullifierParams }>(
     '/zk/nullifier/:hash',
