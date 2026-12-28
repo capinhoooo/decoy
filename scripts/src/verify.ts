@@ -240,5 +240,34 @@ if (existsSync(huntPath)) {
   }
 }
 
+const webPath = resolve(ROOT, "proofs/zk-web.json");
+if (existsSync(webPath)) {
+  const w = JSON.parse(readFileSync(webPath, "utf8"));
+  const { tripwire: wtw, claimer: wcl, tokens: wt } = w.contracts;
+  console.log(`\n== Anonymous claim from the browser at /zk/claim (proofs/zk-web.json, tripwire ${wtw.slice(0, 8)}, claimer ${wcl.slice(0, 8)})`);
+  for (const t of w.transactions as any[]) await checkTx(t);
+  const wexe = (await server.getContractInstance(wcl)).executable as any;
+  const wcode = wexe.type === "contractExecutableWasm" ? Buffer.from(wexe.wasmHash.value as Uint8Array).toString("hex") : wexe.type;
+  const reviewed = existsSync(zkPath) ? JSON.parse(readFileSync(zkPath, "utf8")).wasm.claimer : w.wasm.claimer;
+  check(wcode === w.wasm.claimer && wcode === reviewed, "claimer runs the reviewed Wasm", wcode.slice(0, 12));
+  const run = w.webRun;
+  const tx = (prefix: string) => (w.transactions as any[]).find((t) => t.label.startsWith(prefix));
+  const source = (t: any) => (TransactionBuilder.fromXDR(t.envelopeXdr, PASSPHRASE) as any).source as string;
+  const [commit, announce, upload, deploy, claimTx] = ["commit (hunter", "announce (relayer", "upload exploit", "claimer deploys", "claim_anon"].map(tx);
+  const steps = [commit, announce, upload, deploy, claimTx];
+  check(steps.every(Boolean) && steps.every((t, i) => i === 0 || t.ledger > steps[i - 1].ledger), "commit, announce, upload, deploy and claim landed in that order", steps.map((t) => t?.ledger).join(" < "));
+  check(!!commit && source(commit) === w.accounts.hunter, "the commit was signed by the hunter's wallet", w.accounts.hunter.slice(0, 8));
+  check([announce, upload, deploy, claimTx].every((t) => t && source(t) === w.accounts.relayer), "the relayer sent announce, upload, deploy and claim_anon");
+  const { names } = eventNames(claimTx);
+  for (const want of ["anon_claimed", "claimed", "fleet_frozen"]) check(names.includes(want), `claim_anon emitted ${want}`, explorer("tx", claimTx.hash));
+  const ws = (await read(wtw, "status")) as any;
+  check(Array.isArray(ws) && ws[0] === "Frozen" && ws[1]?.[0] === "Claimed" && String(ws[1]?.[1]) === wcl, "fleet frozen by the claimer", j(ws));
+  check(((await read(wtw, "versions")) as number[]).every((v) => v === 99), "every pool runs the frozen build");
+  check((await read(wcl, "is_spent", [sc.bytes(run.nullifierHash)])) === true, "nullifier hash spent", run.nullifierHash.slice(0, 12));
+  const got = (await read(wt.XLM, "balance", [sc.addr(run.recipient)])) as bigint;
+  check(got >= BigInt(w.bounty) && run.recipientExistedBefore === false, "bounty paid to a recipient made in the browser", `${run.recipient.slice(0, 8)} holds ${Number(got) / 1e7} XLM`);
+  check(((await read(wt.XLM, "balance", [sc.addr(wcl)])) as bigint) === 0n, "the claimer holds no funds");
+}
+
 console.log(`\n${failed === 0 ? "ALL CHECKS PASSED" : `${failed} CHECK(S) FAILED`}`);
 process.exit(failed === 0 ? 0 : 1);
