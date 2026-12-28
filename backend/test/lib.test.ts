@@ -247,3 +247,13 @@ describe('TtlCache stale refresh through the request background runner (Workers)
     }
   });
 });
+
+describe('isRetryable on RPC overload', () => {
+  test('a JSON-RPC "preflight queue full" error is retried; other JSON-RPC errors are not', async () => {
+    const { isRetryable, RpcError } = await import('../src/lib/stellar/rpc.ts');
+    expect(isRetryable({ code: -32603, message: 'preflight queue full; retry later' })).toBe(true);
+    expect(isRetryable(new RpcError(-32603, 'preflight queue full; retry later'))).toBe(true);
+    expect(isRetryable({ code: -32602, message: 'invalid parameters' })).toBe(false);
+    expect(isRetryable(new RpcError(-32600, 'contract not found'))).toBe(false);
+  });
+});

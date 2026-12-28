@@ -34,6 +34,9 @@ export function asError(err: unknown): Error {
  * params, unknown entries) are deterministic and are not.
  */
 export function isRetryable(err: unknown): boolean {
+  // Overload is reported as a JSON-RPC error ("preflight queue full; retry later"), yet it is transient.
+  const message = (err as { message?: unknown } | null)?.message;
+  if (typeof message === 'string' && /retry later|queue full|try again/i.test(message)) return true;
   if (err instanceof RpcError) return false;
   if (err && typeof err === 'object' && !(err instanceof Error) && 'code' in err) return false;
   const status = (err as { response?: { status?: number } })?.response?.status;
