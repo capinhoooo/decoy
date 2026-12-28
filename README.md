@@ -221,6 +221,17 @@ curl -s "$API/v1/alerts?limit=2" | jq -c '.alerts[] | {severity, monitorId, ledg
 {"severity":"info","monitorId":"Tamper.1.M.2","ledger":6430772}
 ```
 
+The anonymous claim on the separate ZK fleet, and whether its note is spent:
+
+```sh
+curl -s $API/v1/zk | jq -c '{state: .status.state, by: .status.by, notes: .tree.nextIndex, claims: [.claims[] | {txHash: .txHash[0:8], spent}]}'
+curl -s $API/v1/zk/nullifier/24ed8970e08438dcce5f07fb3ea5a5462f7b0ac057f5e541df28011a5f2b041e
+```
+```json
+{"state":"Frozen","by":"CDZOQRGYXV3SSWECB3R4CHZNEQQ6DAXFTM2Y2ZFLIR3WTG2W3LQ476ZF","notes":3,"claims":[{"txHash":"e5dcae4a","spent":true}]}
+{"nullifierHash":"24ed8970e08438dcce5f07fb3ea5a5462f7b0ac057f5e541df28011a5f2b041e","spent":true}
+```
+
 ### B. No backend at all
 
 Check every on-chain claim with public testnet RPC and no key:
@@ -555,7 +566,7 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | Owner | An OpenZeppelin smart account needing ML-DSA-65 plus 2 of 3 Ed25519. All four testnet keys are held by one person for the demo; production would give each to a different holder. The ML-DSA verifier is [Manatee Wallet's](https://github.com/lightsail-network/manatee-wallet/tree/main/contracts/mldsa-verifier) (MIT, unaudited, reviewed here: stateless, no admin, Wasm `041be009…`). |
 | Front-running | Copying a deployed exploit or its Wasm is refused. A copier who rewrites the Wasm bytes and wins the apply order inside one ledger can still race. |
 | Security review | An AI security review during the hackathon, not a third-party audit. |
-| ZK anonymous claims | Built and claimed on a separate testnet fleet, not on the main fleet. The Noir verifier's ZK mode is beta (its audit covers version 0.1), the circuit and claimer had an internal review but no third-party audit, and the testnet run shows the mechanics, not real unlinkability: one operator played every role and the anonymity set was three leaves. Browser proving and a relayer service are not built. The production API and site serve the ZK page only after they are redeployed with this code. |
+| ZK anonymous claims | Built and claimed on a separate testnet fleet, not on the main fleet. The Noir verifier's ZK mode is beta (its audit covers version 0.1), the circuit and claimer had an internal review but no third-party audit, and the testnet run shows the mechanics, not real unlinkability: one operator played every role and the anonymity set was three leaves. Browser proving and a relayer service are not built. |
 | Web and API | Hosted on Cloudflare Workers' free plan, against this testnet deployment; also run locally with `docker compose up`. |
 | Demo video | [youtu.be/2Hk14K-SV_w](https://youtu.be/2Hk14K-SV_w) (3:00), recorded 2026-12-27 on the deployed sites, with the Albedo signatures and each transaction shown in Stellar Lab. |
 
