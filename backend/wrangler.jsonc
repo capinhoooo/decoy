@@ -24,8 +24,9 @@
     "PROOFS_PATH": "/bundled/testnet.json",
     "CORS_ORIGINS": "https://decoy-web.decoy-backend.workers.dev",
     // Public contract ids of the testnet ZK fleet (proofs/zk.json), not secrets.
-    "ZK_CLAIMER_ID": "CDZOQRGYXV3SSWECB3R4CHZNEQQ6DAXFTM2Y2ZFLIR3WTG2W3LQ476ZF",
-    "ZK_TRIPWIRE_ID": "CDJAZSFATL3YGUR6U7ETOZGLLLHULL5MZ75U3MPEYRHVLAR5MDV33R66"
+    "ZK_CLAIMER_ID": "CCAMRRJFHCWUHGSCHONORNZYUEGSWBK77AZDC6AW5MKCGZTRUG46L3TT",
+    "ZK_TRIPWIRE_ID": "CC33YXM3WCRH4JNV2MCC6UBQCTXN5IONSSPAVI3VMTLGJD2XKHVNXA7T",
+    "ZK_START_LEDGER": "6490298"
   },
   // `wrangler deploy --env rehearsal`: the same API for a throwaway `bun run rehearsal` fleet
   // (scripts/README.md), keeper off. Set TRIPWIRE_ID to proofs/rehearsal.json's tripwire.

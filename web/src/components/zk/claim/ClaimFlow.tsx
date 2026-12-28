@@ -555,6 +555,8 @@ function Result({ c }: { c: Claim }) {
     queryKey: ['zk-balance', addr],
     queryFn: () => nativeBalance(addr),
     enabled: addr.startsWith('G'),
+    // RPC can lag the claim by a ledger: keep asking until the account shows up.
+    refetchInterval: (q) => (q.state.data && q.state.data !== 'none' ? false : 5_000),
   })
   const frozen = c.view.status.state === 'Frozen'
   const xlm = bal.data && bal.data !== 'none' ? Number(bal.data) : null
