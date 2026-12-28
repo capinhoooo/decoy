@@ -64,7 +64,8 @@ export async function prepareCall(
         ...spec.args.map(toScVal),
       ),
     )
-    .setTimeout(300)
+    // Long enough for a human to read the wallet prompt and type a password.
+    .setTimeout(1800)
     .build()
   const sim = await server.simulateTransaction(tx)
   if (rpc.Api.isSimulationError(sim))
@@ -87,8 +88,15 @@ export interface Sent {
 export async function sendSigned(signedXdr: string): Promise<Sent> {
   const tx = TransactionBuilder.fromXDR(signedXdr, Networks.TESTNET)
   const sent = await server.sendTransaction(tx)
-  if (sent.status === 'ERROR')
-    throw new Error('The network rejected the transaction.')
+  if (sent.status === 'ERROR') {
+    // The result code (tx_bad_seq, tx_too_late, tx_insufficient_fee...) is what tells a user what to do.
+    const detail = JSON.stringify(sent.errorResult ?? null, (_k, v: unknown) =>
+      typeof v === 'bigint' ? v.toString() : v,
+    )
+    const code = /"(tx_[a-z_]+)"/.exec(detail)?.[1] ?? /"result":\{"([a-z_]+)"/.exec(detail)?.[1]
+    console.error('sendTransaction rejected', detail)
+    throw new Error(`The network rejected the transaction${code ? ` (${code})` : ''}.`)
+  }
   const res = await server.pollTransaction(sent.hash, {
     attempts: 30,
     sleepStrategy: rpc.LinearSleepStrategy,
