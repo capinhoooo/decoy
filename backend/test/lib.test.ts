@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Address } from '@stellar/stellar-sdk';
-import { TtlCache, setInFlightSharing } from '../src/lib/cache.ts';
+import { TtlCache, setBackgroundRunner, setInFlightSharing } from '../src/lib/cache.ts';
 import { toJsonSafe } from '../src/lib/json.ts';
 import { POOL_ERRORS, contractCallError } from '../src/lib/stellar/errors.ts';
 import { RpcError, isRetryable, withRetry } from '../src/lib/stellar/rpc.ts';
@@ -179,6 +179,70 @@ describe('TtlCache without in-flight sharing (Cloudflare Workers)', () => {
       t = 1_000;
       await expect(c.get('k', async () => Promise.reject(new Error('rpc down')))).rejects.toThrow('rpc down');
     } finally {
+      setInFlightSharing(true);
+    }
+  });
+});
+
+describe('TtlCache stale refresh through the request background runner (Workers)', () => {
+  test('serves stale at once, refreshes once in the background, then serves the new value', async () => {
+    setInFlightSharing(false);
+    const ran: Promise<unknown>[] = [];
+    setBackgroundRunner((p) => (ran.push(p), true));
+    try {
+      let t = 0;
+      let loads = 0;
+      const c = new TtlCache(10, () => t, 1_000, 100);
+      expect(await c.get('k', async () => (loads++, 1))).toBe(1);
+      t = 50;
+      let open!: () => void;
+      const gate = new Promise<void>((r) => (open = r));
+      expect(await c.get('k', async () => (loads++, await gate, 2))).toBe(1);
+      expect(await c.get('k', async () => (loads++, 3))).toBe(1);
+      expect(ran).toHaveLength(1);
+      open();
+      await Promise.all(ran);
+      expect(loads).toBe(2);
+      expect(await c.get('k', async () => (loads++, 4))).toBe(2);
+    } finally {
+      setBackgroundRunner(null);
+      setInFlightSharing(true);
+    }
+  });
+
+  test('a refresh lost with its request lets another start after 30 s', async () => {
+    setInFlightSharing(false);
+    const ran: Promise<unknown>[] = [];
+    setBackgroundRunner((p) => (ran.push(p), true));
+    try {
+      let t = 0;
+      const c = new TtlCache(10, () => t, 1_000, 120_000);
+      await c.get('k', async () => 1);
+      t = 50;
+      await c.get('k', () => new Promise<number>(() => {}));
+      t = 20_000;
+      await c.get('k', async () => 9);
+      expect(ran).toHaveLength(1);
+      t = 40_000;
+      expect(await c.get('k', async () => 9)).toBe(1);
+      expect(ran).toHaveLength(2);
+    } finally {
+      setBackgroundRunner(null);
+      setInFlightSharing(true);
+    }
+  });
+
+  test('outside a request the runner declines and the load runs inline', async () => {
+    setInFlightSharing(false);
+    setBackgroundRunner(() => false);
+    try {
+      let t = 0;
+      const c = new TtlCache(10, () => t, 1_000, 100);
+      await c.get('k', async () => 1);
+      t = 50;
+      expect(await c.get('k', async () => 2)).toBe(2);
+    } finally {
+      setBackgroundRunner(null);
       setInFlightSharing(true);
     }
   });

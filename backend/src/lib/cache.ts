@@ -6,10 +6,22 @@ export function setInFlightSharing(on: boolean): void {
   shareInFlight = on;
 }
 
+// Without sharing, a stale value is served at once and refreshed through this hook, which keeps
+// the refresh alive inside the current request (ctx.waitUntil). It returns false outside a request.
+let runInBackground: ((p: Promise<unknown>) => boolean) | null = null;
+
+export function setBackgroundRunner(fn: ((p: Promise<unknown>) => boolean) | null): void {
+  runInBackground = fn;
+}
+
+// A refresh whose request died never clears its marker; after this long another may start.
+const REFRESH_MARK_MS = 30_000;
+
 interface Entry<T> {
   at: number;
   value?: T;
   pending?: Promise<T>;
+  refreshingAt?: number;
 }
 
 /**
@@ -72,6 +84,23 @@ export class TtlCache {
 
   /** Loads in the caller's own request; a stale value still inside its window covers a failure. */
   private async loadHere<T>(key: string, prev: Entry<T> | undefined, load: () => Promise<T>): Promise<T> {
+    const stale = prev && 'value' in prev && this.now() - prev.at < this.ttlMs + this.staleMs;
+    if (stale && runInBackground) {
+      const busy = prev.refreshingAt !== undefined && this.now() - prev.refreshingAt < REFRESH_MARK_MS;
+      if (busy) return prev.value as T;
+      const marked = { ...prev, refreshingAt: this.now() };
+      const refresh = load().then(
+        (value) => this.put(key, { at: this.now(), value }),
+        () => {
+          const cur = this.entries.get(key) as Entry<T> | undefined;
+          if (cur === marked) this.put(key, { at: prev.at, value: prev.value as T });
+        },
+      );
+      if (runInBackground(refresh)) {
+        this.put(key, marked);
+        return prev.value as T;
+      }
+    }
     try {
       const value = await load();
       this.put(key, { at: this.now(), value });

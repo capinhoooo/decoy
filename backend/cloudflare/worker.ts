@@ -9,13 +9,21 @@ import { PrismaClient as WorkersPrisma } from '../prisma/generated-workers/clien
 import { loadConfig } from '../src/config.ts';
 import { createFetchRouter } from '../src/http/fetch-router.ts';
 import { StaticDeploymentSource } from '../src/lib/deployment.ts';
-import { setInFlightSharing } from '../src/lib/cache.ts';
+import { setBackgroundRunner, setInFlightSharing } from '../src/lib/cache.ts';
 import { createLogger } from '../src/lib/logger.ts';
 import type { PrismaClient } from '../src/lib/prisma.ts';
 import { createRuntime } from '../src/runtime.ts';
 
 // A promise settles only in the request that created it, so no load may be shared across requests.
 setInFlightSharing(false);
+// Stale chain reads are refreshed after the response, kept alive by the request's own waitUntil.
+const requestCtx = new AsyncLocalStorage<Ctx>();
+setBackgroundRunner((p) => {
+  const ctx = requestCtx.getStore();
+  if (!ctx) return false;
+  ctx.waitUntil(p);
+  return true;
+});
 
 type Env = Record<string, unknown> & {
   DATABASE_URL: string;
@@ -85,7 +93,7 @@ async function withDb<T>(env: Env, ctx: Ctx, fn: () => Promise<T>): Promise<T> {
 export default {
   fetch(req: Request, env: Env, ctx: Ctx): Promise<Response> {
     const { handle } = init(env);
-    return withDb(env, ctx, () => handle(req));
+    return requestCtx.run(ctx, () => withDb(env, ctx, () => handle(req)));
   },
 
   async scheduled(controller: { cron: string }, env: Env, ctx: Ctx): Promise<void> {
