@@ -30,7 +30,12 @@ export const REDACT_PATHS = [
 // Last path segments of REDACT_PATHS, for runtimes where pino's redact (which compiles code) cannot run.
 const REDACT_KEYS = new Set(['authorization', 'cookie', 'set-cookie', ...REDACT_PATHS.map((p) => p.split('.').pop()!)]);
 
-function censor(v: unknown, depth: number): unknown {
+export function censor(v: unknown, depth = 0): unknown {
+  // An Error's message and stack are not enumerable, so a plain key walk logs it as {}.
+  if (v instanceof Error) {
+    const cause = v.cause === undefined ? undefined : censor(v.cause, depth + 1);
+    return { type: v.name, message: v.message, stack: v.stack?.split('\n').slice(0, 8).join('\n'), ...(cause ? { cause } : {}) };
+  }
   if (depth > 3 || typeof v !== 'object' || v === null || Array.isArray(v)) return v;
   const out: Record<string, unknown> = {};
   for (const [k, x] of Object.entries(v)) out[k] = REDACT_KEYS.has(k) ? '[redacted]' : censor(x, depth + 1);

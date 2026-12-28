@@ -89,3 +89,18 @@ describe('CSP', () => {
     await app.close();
   });
 });
+
+describe('Workers log redaction', () => {
+  test('an Error keeps its message and stack instead of becoming {}', async () => {
+    const { censor } = await import('../src/lib/logger.ts');
+    const out = censor({ err: new Error('rpc timed out', { cause: new TypeError('fetch failed') }), secret: 'x' }) as {
+      err: { type: string; message: string; stack: string; cause: { message: string } };
+      secret: string;
+    };
+    expect(out.err.type).toBe('Error');
+    expect(out.err.message).toBe('rpc timed out');
+    expect(out.err.stack).toContain('rpc timed out');
+    expect(out.err.cause.message).toBe('fetch failed');
+    expect(out.secret).toBe('[redacted]');
+  });
+});

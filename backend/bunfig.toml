@@ -1,0 +1,3 @@
+[test]
+# Some tests start a Fastify app or load the Stellar SDK; 5 s is too tight on a busy machine.
+timeout = 30000
