@@ -93,7 +93,7 @@ The bounty can go to a G address that has never transacted, as long as the bount
 | Existing contracts, unchanged | 49 passing | `cargo test --locked` in `contracts/` |
 | Keyless on-chain checks, including both ZK fleets | 131 passing | `bun run verify` |
 | Hunter tooling: relayer auth guard, leaf checks against real testnet roots and a lying API, a local proof whose argv and `ps` never show the note | 28 passing | `bun run test` in `scripts/` |
-| Backend ZK indexer, decoder (real testnet events), API including `/v1/zk/leaves` on Fastify and Workers | 81 of the backend's 368 (`test/zk.test.ts`, and the ZK tests in `test/fetch-router.test.ts`) | `bun test` in `backend/` |
+| Backend ZK indexer, decoder (real testnet events), API including `/v1/zk/leaves` on Fastify and Workers | 81 of the backend's 369 (`test/zk.test.ts`, and the ZK tests in `test/fetch-router.test.ts`) | `bun test` in `backend/` |
 | Website ZK data, nullifier validation, fallback | 21 of the web's 39 | `bun run test` in `web/` |
 | All of the above except `verify` | | `bun run test` from the repo root (skips the circuit tests if nargo is missing) |
 

@@ -190,7 +190,7 @@ bun run typecheck
 bun run lint
 ```
 
-368 pass across 18 files in [`test/`](test): routes, config, deployment loading, events paging, ZK claimer events (decoded from real testnet XDR), `/v1/zk`, `/v1/zk/leaves` (paging, gaps, parity with the Workers router) and nullifier validation, alerts and the webhook signature, GitHub reports (report Markdown, JWT signature, API calls, idempotency, retries), fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
+369 pass across 18 files in [`test/`](test): routes, config, deployment loading, events paging, ZK claimer events (decoded from real testnet XDR), `/v1/zk`, `/v1/zk/leaves` (paging, gaps, parity with the Workers router) and nullifier validation, alerts and the webhook signature, GitHub reports (report Markdown, JWT signature, API calls, idempotency, retries), fee handling, the keeper plan and key, workers, hardening (stack traces, CORS, rate limit), the Soroban client and the cache. `bun audit` reports no critical advisories (2026-12-25).
 
 ## Layout
 

@@ -12,7 +12,7 @@ Decoy is an on-chain bug bounty that is also a circuit breaker. A fleet of pools
 ![protocol](https://img.shields.io/badge/protocol-30%20Bell-0B2A3D)
 ![CAP 85](https://img.shields.io/badge/CAP%2085-shared%20executables-1E7EA0)
 ![soroban sdk](https://img.shields.io/badge/soroban%20sdk-30.0.0-1E7EA0)
-![tests](https://img.shields.io/badge/tests-520%20passing-4DB6D6)
+![tests](https://img.shields.io/badge/tests-521%20passing-4DB6D6)
 ![license](https://img.shields.io/badge/license-Apache%202.0-4DB6D6)
 
 Run it: [one command](#run-locally) · Check it without us: [`bun run verify`](#b-no-backend-at-all) · [Proofs](proofs/testnet.json)
@@ -463,13 +463,13 @@ cd web && cp .env.example .env && bun install && bun run dev
 ### Checks
 
 ```sh
-bun run test       # contracts (49), ZK claimer (24) and circuit (12), scripts (28), backend (368), web (39)
+bun run test       # contracts (49), ZK claimer (24) and circuit (12), scripts (28), backend (369), web (39)
 bun run verify     # every on-chain claim, public RPC only
 bun run test:e2e   # real Chromium against a running stack or the live site, not part of `bun run test` ([web/README.md](web/README.md#end-to-end-tests))
 bun run reproduce  # SEP-58: rebuild in the pinned image, compare with the deployed hashes
 ```
 
-520 pass, 0 fail on 2026-12-28. The first run also compiles the `zkwit` witness tool in an optimized profile, which takes several minutes.
+521 pass, 0 fail on 2026-12-28. The first run also compiles the `zkwit` witness tool in an optimized profile, which takes several minutes.
 
 ### Redeploying (optional)
 
@@ -522,7 +522,7 @@ The keeper checks every pool's value per share against its checkpoint every 5 mi
 | 2 | All pools share one executable | `curl -s $API/v1/fleet \| jq -c '.pools[].executable.type'` | `"externalRef"` three times |
 | 3 | The fleet is armed and identical | `curl -s $API/v1/status \| jq -c '{state: .status.state, identical}'` | `{"state":"armed","identical":true}` |
 | 4 | The claim paid and froze in one transaction | open tx [`55f7013d…`](https://stellar.expert/explorer/testnet/tx/55f7013d14b39c36a618050e28e54618ddd7c9935027723a4a7925d846df961a) | one `invoke_host_function`, successful |
-| 5 | Tests pass | `bun run test` | 49 contract, 36 ZK, 28 scripts, 368 backend, 39 web |
+| 5 | Tests pass | `bun run test` | 49 contract, 36 ZK, 28 scripts, 369 backend, 39 web |
 | 6 | The CLI plugin reads the fleet | `stellar decoy status` | `status "Armed"`, `fleet 3 pools on tag "decoy-pool"` |
 | 7 | The reference exploit builds | `stellar decoy scaffold my-exploit && cd my-exploit && stellar contract build` | 3,169 byte Wasm |
 | 8 | The live code is this repo's build and the Registry's latest | `curl -s $API/v1/verify \| jq .verified` | `true` |
@@ -625,10 +625,10 @@ An AI security review found 2 High, 2 Medium, 1 Low and several informational fi
 
 | Criterion | How Decoy meets it |
 |---|---|
-| Working product (30) | One command runs the API and web against a live testnet deployment; `bun run verify` checks every on-chain claim with no key; 520 tests pass. |
+| Working product (30) | One command runs the API and web against a live testnet deployment; `bun run verify` checks every on-chain claim with no key; 521 tests pass. |
 | Innovation (25) | The CAP-85 tag is used as a kill switch: the transaction that proves an exploit also pays for it and stops every copy of the code. Commit and reveal stops copied claims. Fleet upgrades alone are not new in this hackathon; Decoy builds on them. |
 | Market fit (25) | For Soroban protocols that run many copies of one contract (pools, vaults, smart accounts) and for whitehats who want payment without negotiation. Hunters get a CLI plugin and a browser flow. |
-| Code quality (20) | 49 contract tests, 36 ZK tests (claimer and circuit), 28 scripts tests (ZK hunter tooling), 368 backend tests, 39 web tests, clippy with warnings denied, and a STRIDE threat model (see [Security](#security)). |
+| Code quality (20) | 49 contract tests, 36 ZK tests (claimer and circuit), 28 scripts tests (ZK hunter tooling), 369 backend tests, 39 web tests, clippy with warnings denied, and a STRIDE threat model (see [Security](#security)). |
 
 ### 2026 features used
 
