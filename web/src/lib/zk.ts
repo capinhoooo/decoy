@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { webRun } from '@/data/zk-web.slim.json'
 import slim from '@/data/zk.slim.json'
 
 // Shapes follow GET /v1/zk and GET /v1/zk/nullifier/:hash.
@@ -287,6 +288,7 @@ export function recordedNullifier(hash: string, r: Recorded = recorded) {
   const known = [
     r.zk.nullifierHash,
     ...r.hunterRuns.map((h) => h.nullifierHash),
+    webRun.nullifierHash,
   ]
   return known.includes(hash)
 }

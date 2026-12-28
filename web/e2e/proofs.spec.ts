@@ -64,8 +64,9 @@ test('the Verified source card agrees with /v1/verify', async ({ page }) => {
     const row = page.locator('li').filter({ hasText: check.label })
     await expect(row.first()).toContainText(check.ok ? 'Pass:' : 'Fail:')
   }
+  // The verify command block in this card; other cards may also mention the command inline.
   await expect(
-    page.locator('code', { hasText: /^\$?bun run verify$/ }),
+    page.locator('code', { hasText: /^\$bun run verify$/ }),
   ).toBeVisible()
   await expect(
     page.locator('code', { hasText: /^\$?bun run reproduce$/ }),

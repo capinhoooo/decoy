@@ -4,7 +4,8 @@ import { routes } from './routes'
 
 const EXPLORER_PATH =
   /^\/explorer\/testnet\/(tx\/[0-9a-f]{64}|contract\/C[A-Z2-7]{55}|account\/G[A-Z2-7]{55})$/
-const internal = new Set<string>(routes.map((r) => r.path))
+// /zk/claim is linked from /zk and /proofs but is not in the header nav.
+const internal = new Set<string>([...routes.map((r) => r.path), '/zk/claim'])
 // Off-site hosts the pages may link to besides the explorer.
 const externalHosts = new Set(['varialwallet.com'])
 // Origins a page may call: itself, the API, Soroban RPC, Horizon and the wallet icon host.

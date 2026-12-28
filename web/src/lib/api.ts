@@ -187,7 +187,10 @@ export async function fetchNullifier(hash: string): Promise<NullifierAnswer> {
       `/v1/zk/nullifier/${encodeURIComponent(hash)}`,
     )
     const answer = parseNullifierResponse(json, hash)
-    if (answer) return { spent: answer.spent, source: 'live' }
+    if (answer?.spent) return { spent: true, source: 'live' }
+    // The API checks only the current claimer; a note spent on an earlier, recorded claimer stays spent.
+    if (recordedNullifier(hash)) return { spent: true, source: 'recorded' }
+    if (answer) return { spent: false, source: 'live' }
   } catch (e) {
     if (e instanceof ApiError && e.status === 400)
       throw new Error('The API rejected that hash as malformed.')

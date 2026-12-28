@@ -1,3 +1,4 @@
+import { webRun } from '../src/data/zk-web.slim.json'
 import { getApi, zkSchema } from './api'
 import { apiResponse, expect, hydrated, test, visit } from './fixtures'
 import { recordedZk } from './recorded'
@@ -23,19 +24,24 @@ const randomHex = () =>
     b.toString(16).padStart(2, '0'),
   ).join('')
 
-test('@zk the nullifier of a recorded claim is Spent', async ({ page }) => {
+test('@zk the nullifier of a claim is Spent', async ({ page }) => {
   const zk = await getApi('/v1/zk', zkSchema)
   const claim = zk.claims.at(0)
-  expect(claim, 'the API has no claim to check').toBeDefined()
   const section = await open(page)
-  const answer = apiResponse(page, `/v1/zk/nullifier/${claim?.nullifierHash}`)
-  await check(section, claim?.nullifierHash ?? '')
-  expect((await answer).status()).toBe(200)
+  if (claim) {
+    const answer = apiResponse(page, `/v1/zk/nullifier/${claim.nullifierHash}`)
+    await check(section, claim.nullifierHash)
+    expect((await answer).status()).toBe(200)
+    await expect(section.getByText('From recorded proof')).toHaveCount(0)
+  } else {
+    // A freshly armed live fleet has no claim yet: the browser claim on an earlier claimer stays spent.
+    await check(section, webRun.nullifierHash)
+    await expect(section.getByText('From recorded proof')).toBeVisible()
+  }
   await expect(section.getByText('Spent', { exact: true })).toBeVisible()
   await expect(
     section.getByText('A claim has used this nullifier hash.'),
   ).toBeVisible()
-  await expect(section.getByText('From recorded proof')).toHaveCount(0)
 })
 
 test('@zk a random 64-hex hash is Not spent', async ({ page }) => {
